@@ -59,3 +59,5 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-26 03:28 IST: Supabase plan for whole project added, web table view, no VM login.
 - 2026-12-26 03:30 IST: Vercel Supabase free limit hit, separate Supabase app route, schema SQL ready.
 - 2026-12-26 03:34 IST: SQLite waitlist + super admin page built, 14 local tests pass, pushed on Alien say.
+- 2026-12-26 03:38 IST: Deployed to VM, ADMIN_EMAIL set, 4 unique existing waitlist members imported, live admin 401 without token.
+- 2026-12-26 03:39 IST: Super Admin link removed from dashboard, admin page separate direct URL only.
