@@ -1,0 +1,63 @@
+<!doctype html><html lang="en" data-theme="light" style="color-scheme:light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghanti Dashboard</title><link rel="stylesheet" href="https://unpkg.com/@knadh/oat/oat.min.css"><script src="https://unpkg.com/@knadh/oat/oat.min.js" defer></script>
+<style>
+body{font-family:-apple-system,system-ui,sans-serif;margin:0;color:#1d1d1f;background:#fff}
+.wrap{display:flex;min-height:100vh}aside{width:220px;transition:.2s}aside.closed{width:0;padding:0;overflow:hidden;border:0}aside{border-right:1px solid #eee;padding:24px}
+aside a{display:block;padding:10px 0;color:#1d1d1f;text-decoration:none;font-weight:600}
+main{flex:1;padding:40px 48px}h1{font-size:32px}
+.card{border:1px solid #eee;border-radius:16px;padding:20px;margin:16px 0}
+button{background:#dd0426;color:#fff;border:0;padding:12px 20px;border-radius:999px;font-weight:600;cursor:pointer}
+input,select{padding:12px;border:1px solid #ddd;border-radius:10px;margin:4px 4px 4px 0}
+code{background:#f5f5f7;padding:2px 6px;border-radius:6px;word-break:break-all}
+.muted{color:#6e6e73}.call{border-top:1px solid #eee;padding:12px 0}
+</style><style>:root{--accent:#dd0426}body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.02em;background:#fff;color:#1d1d1f}
+button{background:#dd0426!important;color:#fff!important;border-radius:999px!important;padding:12px 22px!important;border:0!important;font-weight:600}
+input,select{border-radius:12px!important;padding:12px 14px!important}
+.card{border-radius:20px!important;border:1px solid #f0f0f0!important;box-shadow:0 4px 24px rgba(0,0,0,.04)}
+h1{font-size:40px;letter-spacing:-.03em}</style><style>main{max-width:none;margin:0}section.card{margin:24px 0;padding:28px}
+.call{background:#f5f5f7;border-radius:18px;padding:16px;margin:12px 0;border:0}
+aside a{padding:12px 14px;border-radius:12px}aside a:hover{background:#f5f5f7}</style><style>button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.97)}
+input:focus{outline:2px solid #dd0426;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style></head><body><div class="wrap">
+<aside><img src="logo.svg" width="48" alt="Ghanti logo"><h2>Ghanti</h2>
+<a href="#calls">Calls</a><a href="#conversations">Conversations</a><a href="#conditions">Conditions</a><a href="#connect">Connect</a><a href="#settings">Settings</a>
+<p class="muted">Mohd Tabish Khan<br>Personal workspace</p></aside>
+<main><button onclick="document.querySelector('aside').classList.toggle('closed')" style="background:#fff;color:#1d1d1f;border:1px solid #eee">☰</button><h1>Your agent can reach you</h1><p class="muted">Get a call when your agent needs a decision, not just a log.</p>
+
+<section class="card" id="settings"><h2>Owner</h2>
+<input id="name" placeholder="Name"><input id="phone" placeholder="+91XXXXXXXXXX">
+<button onclick="saveOwner()">Save owner</button><p id="ownerStatus" class="muted"></p></section>
+
+<section class="card"><h2>Test call</h2>
+<input id="summary" placeholder="Summary" size="40"><input id="question" placeholder="Question">
+<button onclick="testCall()">Call me</button> <button onclick="hardcoded()" style="background:#fff;color:#1d1d1f;border:1px solid #eee">Use sample transcript</button><p id="limit" class="muted"></p></section>
+
+<section class="card" id="calls"><h2>Calls</h2><div id="callsList">Loading…</div></section>
+<section class="card" id="conversations"><h2>Conversations</h2><div id="convList" class="muted">Transcripts appear here after calls.</div></section>
+
+<section class="card" id="conditions"><h2>Conditions</h2>
+<label>Call me when <select id="cond"><option>finished</option><option>stuck</option><option>in doubt</option><option>emergency</option></select></label>
+<label>Quiet hours <input id="quiet" placeholder="23:00-07:00"></label>
+<button onclick="alert('Saved locally')">Save conditions</button></section>
+
+<section class="card" id="connect"><h2>Connect</h2>
+<h3>MCP for coding agents</h3><code>{"mcpServers":{"ghanti":{"command":"python","args":["mcp/server.py"],"env":{"GHANTI_URL":"https://ghanti.pi4labs.xyz"}}}}</code>
+<h3>Webhook URL</h3><code>POST https://ghanti.pi4labs.xyz/webhook/trigger</code>
+<p class="muted">Body: {"summary":"...","question":"..."}</p></section>
+</main></div>
+<script>if(!localStorage.ghanti_token)location.href='login.html';
+const API="";
+async function load(){
+ try{
+  const s=await(await fetch(API+"/api/settings")).json();
+  document.getElementById("ownerStatus").textContent=s.owner_phone_set?("Saved "+s.owner_phone_masked):"No phone saved";
+  document.getElementById("limit").textContent="Demo limit: "+s.calls_used+" / "+s.demo_call_limit+" calls used";
+  const calls=await(await fetch(API+"/api/calls")).json();
+  document.getElementById("callsList").innerHTML=calls.length?calls.map(c=>`<div class="call"><b>${c.agent_name}</b> · ${c.status}<br>${c.summary}<br><span class="muted">${c.question||""}</span><br><button onclick="document.getElementById('conv-${c.id}').style.display='block'">View conversation</button><div id="conv-${c.id}" style="display:none" class="muted">${(c.transcript||[]).map(t=>t.role+": "+(t.en_text||t.text||"")).join("<br>")||c.user_response||"No transcript yet"}</div></div>`).join(""):"No calls yet";
+ }catch(e){document.getElementById("callsList").textContent="Backend not reachable from here. Open via ghanti.pi4labs.xyz"}
+}
+async function saveOwner(){await fetch(API+"/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner_name:name.value,owner_phone_number:phone.value})});load()}
+async function testCall(){await fetch(API+"/api/calls",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({summary:summary.value,question:question.value,agent_name:"coding agent",source:"ui"})});load()}
+function hardcoded(){document.getElementById('convList').innerHTML='assistant: Hi Tabish, MVP working. Deploy now?<br>user: Yes deploy it.<br>assistant: Got it.'}
+load();setInterval(load,5000);
+</script></body></html>

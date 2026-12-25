@@ -1,0 +1,23 @@
+<!doctype html><html data-theme="light" style="color-scheme:light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ghanti Login</title><link rel="stylesheet" href="https://unpkg.com/@knadh/oat/oat.min.css"><script src="https://unpkg.com/@knadh/oat/oat.min.js" defer></script>
+<style>body{font-family:-apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0}
+.card{text-align:center;border:1px solid #eee;border-radius:20px;padding:32px;width:min(360px,90vw)}
+input{width:100%;padding:12px;margin:8px 0;border:1px solid #ddd;border-radius:10px;box-sizing:border-box}
+button{width:100%;background:#dd0426;color:#fff;border:0;padding:14px;border-radius:999px;font-weight:600;cursor:pointer}</style><style>:root{--accent:#dd0426}body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.02em;background:#fff;color:#1d1d1f}
+button{background:#dd0426!important;color:#fff!important;border-radius:999px!important;padding:12px 22px!important;border:0!important;font-weight:600}
+input,select{border-radius:12px!important;padding:12px 14px!important}
+.card{text-align:center;border-radius:20px!important;border:1px solid #f0f0f0!important;box-shadow:0 4px 24px rgba(0,0,0,.04)}
+h1{font-size:40px;letter-spacing:-.03em}</style><style>button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.97)}
+input:focus{outline:2px solid #dd0426;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style></head>
+<body><div class="card"><div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:24px"><img src="logo.svg" width="56"><h1 style="margin:0">Ghanti</h1></div>
+<input id="email" placeholder="Email"><input id="password" type="password" placeholder="Password">
+<button id="mainBtn" onclick="submit()">Login</button><p id="msg"></p>
+<p id="toggle">New here? <a href="#" onclick="toggleMode();return false">Create account</a></p></div>
+<script>
+const API="";
+async function post(path){const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email.value,password:password.value})});
+ const d=await r.json(); if(r.ok){localStorage.ghanti_token=d.token;location.href="dashboard.html"}else msg.textContent=d.detail||"Failed"}
+let mode="login";
+function toggleMode(){mode=mode==="login"?"signup":"login";mainBtn.textContent=mode==="login"?"Login":"Create account";toggle.innerHTML=mode==="login"?'New here? <a href="#" onclick="toggleMode();return false">Create account</a>':'Already have account? <a href="#" onclick="toggleMode();return false">Login</a>'}
+function submit(){post(mode==="login"?"/api/login":"/api/signup")}
+</script></body></html>

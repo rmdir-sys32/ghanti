@@ -5,6 +5,8 @@ Runs in dry-run mode until Sarvam env vars are set, so the full flow can be
 tested without spending credits.
 """
 import json
+import sqlite3
+import hashlib, secrets, hmac, base64, time as _time
 import os
 import time
 import uuid
@@ -39,20 +41,9 @@ GHANTI_API_KEY = os.getenv("GHANTI_API_KEY", "")
 app = FastAPI(title="Ghanti Core")
 
 
-def load_calls():
-    if CALLS_FILE.exists():
-        return json.loads(CALLS_FILE.read_text())
-    return []
-
-
-def save_calls(calls):
-    CALLS_FILE.write_text(json.dumps(calls, indent=2))
-
-
-def load_settings():
-    if SETTINGS_FILE.exists():
-        return json.loads(SETTINGS_FILE.read_text())
-    return {"owner_name": OWNER_NAME, "owner_phone_number": OWNER_PHONE_NUMBER}
+from controllers.calls import load_calls, save_calls, save_settings
+from controllers import calls as _calls
+def load_settings(): return _calls.load_settings({"owner_name": OWNER_NAME, "owner_phone_number": OWNER_PHONE_NUMBER})
 
 
 class SettingsRequest(BaseModel):
@@ -190,8 +181,7 @@ def set_settings(req: SettingsRequest):
     phone = req.owner_phone_number.strip().replace(" ", "")
     if not phone.startswith("+") or len(phone) < 11:
         raise HTTPException(400, "use E.164 format, e.g. +91XXXXXXXXXX")
-    SETTINGS_FILE.write_text(json.dumps(
-        {"owner_name": req.owner_name.strip(), "owner_phone_number": phone}, indent=2))
+    save_settings({"owner_name": req.owner_name.strip(), "owner_phone_number": phone})
     return get_settings()
 
 
@@ -203,6 +193,36 @@ def health():
 app.mount("/ui", StaticFiles(directory=UI, html=True), name="ui")
 
 
-@app.get("/")
+@app.get("/demo")
 def index():
     return FileResponse(UI / "index.html")
+
+@app.get("/")
+def landing():
+    f = UI / "landing.html"
+    return FileResponse(f) if f.exists() else {"ok": True}
+
+
+JWT_SECRET=os.getenv("JWT_SECRET","ghanti-dev-secret")
+def make_jwt(email):
+    def b(x): return base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+    h=b(json.dumps({"alg":"HS256","typ":"JWT"}).encode())
+    pl=b(json.dumps({"sub":email,"exp":int(_time.time())+86400}).encode())
+    sig=b(hmac.new(JWT_SECRET.encode(),f"{h}.{pl}".encode(),hashlib.sha256).digest())
+    return f"{h}.{pl}.{sig}"
+class AuthRequest(BaseModel):
+    email: str
+    password: str
+def _users(): return _calls.store.get("users", {})
+@app.post("/api/signup")
+def signup(req: AuthRequest):
+    users=_users()
+    if req.email in users: raise HTTPException(400,"already registered")
+    token=make_jwt(req.email)
+    users[req.email]={"hash":hashlib.sha256(req.password.encode()).hexdigest(),"token":token}
+    _calls.store.set("users",users); return {"token":token}
+@app.post("/api/login")
+def login(req: AuthRequest):
+    u=_users().get(req.email)
+    if not u or u["hash"]!=hashlib.sha256(req.password.encode()).hexdigest(): raise HTTPException(401,"wrong email or password")
+    return {"token":make_jwt(req.email)}
