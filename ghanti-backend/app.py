@@ -4,6 +4,7 @@ Webhook in -> Sarvam Voice Agents instant outbound call -> webhook result back.
 Runs in dry-run mode until Sarvam env vars are set, so the full flow can be
 tested without spending credits.
 """
+import asyncio
 import json
 import sqlite3
 import hashlib, secrets, hmac, base64, time as _time
@@ -57,7 +58,40 @@ class CallRequest(BaseModel):
     agent_name: str = "coding agent"
     source: str = "webhook"  # webhook | mcp | ui
     phone_number: str = ""  # empty = verified owner number only
+    event: str = "finished"  # finished | stuck | in doubt | emergency
+    context: str = ""  # file snippet/diff/error, voice agent answers from this
 
+
+class ConditionsRequest(BaseModel):
+    trigger: str = "finished"  # finished | stuck | in doubt | emergency | any
+    quiet_hours: str = ""  # "23:00-07:00" IST, empty = off
+    cooldown_minutes: int = 0
+
+
+DEFAULT_CONDITIONS = {"trigger": "finished", "quiet_hours": "", "cooldown_minutes": 0}
+def load_conditions():
+    return {**DEFAULT_CONDITIONS, **_calls.store.get("conditions", {})}
+
+def _minutes(hhmm):
+    h, m = hhmm.strip().split(":"); return int(h) * 60 + int(m)
+
+def check_conditions(event: str):
+    cond = load_conditions()
+    if cond["trigger"] not in ("any", event):
+        raise HTTPException(409, f"condition not met: call only when {cond['trigger']}")
+    if event != "emergency" and cond["quiet_hours"]:
+        try:
+            start, end = (_minutes(x) for x in cond["quiet_hours"].split("-"))
+            now = (int(time.time()) // 60 + 330) % 1440  # IST minutes
+            quiet = start <= now < end if start <= end else now >= start or now < end
+        except Exception:
+            quiet = False
+        if quiet:
+            raise HTTPException(409, f"quiet hours: {cond['quiet_hours']} IST")
+    cooldown = int(cond["cooldown_minutes"] or 0)
+    last = next((c for c in load_calls() if c.get("source") != "sample"), None)
+    if cooldown and last and time.time() - last.get("created_at", 0) < cooldown * 60:
+        raise HTTPException(409, f"cooldown: wait {cooldown} min between calls")
 
 def check_key(key: str):
     if GHANTI_API_KEY and key != GHANTI_API_KEY:
@@ -83,7 +117,8 @@ async def place_sarvam_call(call: dict) -> dict:
             "agent_variables": {
                 "user_name": load_settings().get("owner_name") or OWNER_NAME,
                 "agent_name": call["agent_name"],
-                "summary": call["summary"],
+                "summary": call["summary"] + (("\nBackground context, do not read aloud unless asked. Answer follow-up questions only from this, else say you do not know:\n" + call["context"]) if call.get("context") else ""),
+                "context": call.get("context", ""),
                 "question": call["question"],
             },
         },
@@ -107,6 +142,7 @@ async def trigger(req: CallRequest, x_api_key: str = Header(default="")):
     phone = req.phone_number or settings.get("owner_phone_number") or OWNER_PHONE_NUMBER
     if not phone:
         raise HTTPException(400, "set owner phone number first")
+    check_conditions(req.event)
     if DEMO_CALL_LIMIT and len(load_calls()) >= DEMO_CALL_LIMIT:
         raise HTTPException(429, f"demo limit reached: {DEMO_CALL_LIMIT} calls")
     call = {
@@ -117,6 +153,8 @@ async def trigger(req: CallRequest, x_api_key: str = Header(default="")):
         "question": req.question[:300],
         "agent_name": req.agent_name,
         "source": req.source,
+        "event": req.event,
+        "context": req.context[:2000], 
         "phone_number": phone,
         "user_response": "",
         "transcript": [],
@@ -154,6 +192,26 @@ async def sarvam_result(request: Request):
     return {"ok": True}
 
 
+@app.get("/api/conditions")
+def get_conditions():
+    return load_conditions()
+
+
+@app.post("/api/conditions")
+def set_conditions(req: ConditionsRequest):
+    if req.trigger not in ("finished", "stuck", "in doubt", "emergency", "any"):
+        raise HTTPException(400, "bad trigger")
+    if req.quiet_hours:
+        try:
+            start, end = req.quiet_hours.split("-"); _minutes(start); _minutes(end)
+        except Exception:
+            raise HTTPException(400, "quiet hours format: 23:00-07:00")
+    cond = {"trigger": req.trigger, "quiet_hours": req.quiet_hours.strip(),
+            "cooldown_minutes": max(0, min(req.cooldown_minutes, 1440))}
+    _calls.store.set("conditions", cond)
+    return cond
+
+
 @app.get("/api/calls")
 def list_calls():
     return load_calls()
@@ -163,6 +221,9 @@ def list_calls():
 def get_call(call_id: str):
     for call in load_calls():
         if call["id"] == call_id:
+            pending = _calls.store.get("pending_question", {})
+            if pending and not pending.get("answer") and time.time() - pending.get("created_at", 0) < 60:
+                return {**call, "pending_question": pending["question"]}
             return call
     raise HTTPException(404, "call not found")
 
@@ -226,3 +287,48 @@ def login(req: AuthRequest):
     u=_users().get(req.email)
     if not u or u["hash"]!=hashlib.sha256(req.password.encode()).hexdigest(): raise HTTPException(401,"wrong email or password")
     return {"token":make_jwt(req.email)}
+
+@app.post("/api/sample-call")
+def sample_call():
+    calls=load_calls()
+    call={"id":uuid.uuid4().hex[:8],"agent_name":"coding agent","summary":"MVP working, login and dashboard added","question":"Should I deploy now?","status":"completed","user_response":"Yes deploy it","transcript":[{"role":"assistant","en_text":"Hi Tabish, MVP working. Deploy now?"},{"role":"user","en_text":"Yes deploy it."},{"role":"assistant","en_text":"Got it."}],"source":"sample","created_at":int(time.time())}
+    calls.insert(0,call); save_calls(calls); return call
+
+# Live mid-call questions: Sarvam API tool -> /api/ask waits -> coding agent
+# sees pending_question via get_call_result -> answers via MCP -> same call.
+def _last_user_text(transcript):
+    if isinstance(transcript, list):
+        for turn in reversed(transcript):
+            if isinstance(turn, dict) and str(turn.get("role", "")).lower() in ("user", "human"):
+                return turn.get("en_text") or turn.get("text") or ""
+        return str(transcript[-1]) if transcript else ""
+    lines = [l.strip() for l in str(transcript or "").splitlines() if l.strip()]
+    for line in reversed(lines):
+        if line.lower().startswith(("user:", "you:", "human:")):
+            return line.split(":", 1)[1].strip()
+    return lines[-1] if lines else ""
+
+@app.post("/api/ask")
+async def ask_coding_agent(request: Request, x_api_key: str = Header(default="")):
+    check_key(x_api_key)
+    body = await request.json()
+    question = (body.get("question") or _last_user_text(body.get("transcript")) or "").strip()
+    pending = {"id": uuid.uuid4().hex[:8], "question": question,
+               "created_at": int(time.time()), "answer": ""}
+    _calls.store.set("pending_question", pending)
+    for _ in range(50):  # wait up to 25s, Sarvam tool max wait is 30s
+        await asyncio.sleep(0.5)
+        current = _calls.store.get("pending_question", {})
+        if current.get("id") == pending["id"] and current.get("answer"):
+            return {"answer": current["answer"][:1000]}
+    return {"answer": "I could not reach the coding agent in time. I will pass your question to it after this call."}
+
+@app.post("/api/answer")
+def answer_question(body: dict, x_api_key: str = Header(default="")):
+    check_key(x_api_key)
+    pending = _calls.store.get("pending_question", {})
+    if not pending:
+        raise HTTPException(404, "no pending question")
+    pending["answer"] = str(body.get("answer", ""))[:1000]
+    _calls.store.set("pending_question", pending)
+    return {"ok": True}

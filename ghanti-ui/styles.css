@@ -152,3 +152,15 @@
 
   .crossed { position: relative; display: inline-block; }
   .crossed::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 2.5px; background: var(--accent); border-radius: 2px; transform: rotate(-24deg); }
+
+/* Keep waitlist controls together at intermediate widths. */
+#waitlist{max-width:560px;margin-inline:auto;gap:12px}
+#waitlist input{min-width:0;flex:1 1 220px}
+#waitlist button{flex:none;max-width:100%}
+@media(max-width:560px){#waitlist{max-width:360px}#waitlist input{flex:none}}
+@media(max-width:640px){
+  .sticker{display:none}
+  main{padding-inline:18px}
+  .hackathon-pill{max-width:100%;white-space:normal}
+  h1{overflow-wrap:anywhere}
+}

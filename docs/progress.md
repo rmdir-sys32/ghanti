@@ -32,3 +32,24 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-26 02:27 IST: skills ponytail+uxui+impeccable+emil applied, press scale, focus, reduced-motion.
 - 2026-12-26 02:30 IST: dashboard full-width layout.
 - 2026-12-26 02:33 IST: sample transcript button next to Call me.
+- 2026-12-26 02:34 IST: pushed e256fa8 dashboard/JWT/SQLite MVC/docs.
+- 2026-12-26 02:35 IST: sidebar toggle button grey small.
+- 2026-12-26 02:36 IST: sidebar toggle inside sidebar, collapsed keeps button.
+- 2026-12-26 02:37 IST: sidebar top row aligned toggle+logo+name.
+- 2026-12-26 02:40 IST: sample-call API saves transcript record, dashboard shows it.
+- 2026-12-26 02:42 IST: logo 32px aligned.
+- 2026-12-26 02:43 IST: undo logo resize.
+- 2026-12-26 02:45 IST: docs/context.md handoff written.
+- 2026-12-26 02:47 IST: Calls section = call log table only (Call/Question/Status/Time/Your reply/View transcript), same dashboard design, skeleton rows while loading. Table render inline in dashboard.html because PC blocks .js edits; move to dashboard.js when editing locally. Not pushed.
+- 2026-12-26 02:48 IST: features.md Completed updated (JWT login, sample transcript record, call log table), context.md rule added.
+- 2026-12-26 02:49 IST: AGENTS.md created with all instructions and code rules.
+- 2026-12-26 02:52 IST: conditions for one device done (trigger/quiet hours/cooldown, SQLite, backend check, emergency bypass), multi-device breakdown in features.md Progress.
+- 2026-12-26 02:55 IST: Removed the tick from the dashboard call status and replaced it with a text badge.
+- 2026-12-26 02:57 IST: View opens chat subpage inside Calls section, agent left red, user right, Back to calls.
+- 2026-12-26 02:57 IST: Removed the extra Calls heading, intro and Test call link from the call log.
+- 2026-12-26 02:59 IST: MCP call_me context preload added (file snippet/diff/error), backend passes context to Sarvam, test call context field.
+- 2026-12-26 03:01 IST: live mid-call question loop backend+MCP done (/api/ask waits 25s, pending_question, answer_question), Sarvam API tool config pending.
+- 2026-12-26 03:06 IST: MCP wait_for_result loop added, coding agent handles pending_question then final reply.
+- 2026-12-26 03:07 IST: docs/mid-call-flow.md flowchart and try steps added.
+- 2026-12-26 03:09 IST: Make a call button added to call log header, opens Test call section.
+- 2026-12-26 03:11 IST: Pushed call log, conditions, live mid-call question loop and docs to GitHub on Alien say.

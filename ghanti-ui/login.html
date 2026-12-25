@@ -8,7 +8,7 @@ input,select{border-radius:12px!important;padding:12px 14px!important}
 .card{text-align:center;border-radius:20px!important;border:1px solid #f0f0f0!important;box-shadow:0 4px 24px rgba(0,0,0,.04)}
 h1{font-size:40px;letter-spacing:-.03em}</style><style>button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.97)}
 input:focus{outline:2px solid #dd0426;outline-offset:2px}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style></head>
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style><style>body .card{box-sizing:border-box;display:grid;gap:14px;padding:clamp(20px,5vw,32px)}.card input,.card p{margin:0}.card>div:first-child{margin-bottom:6px!important}#msg:empty{display:none}</style></head>
 <body><div class="card"><div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:24px"><img src="logo.svg" width="56"><h1 style="margin:0">Ghanti</h1></div>
 <input id="email" placeholder="Email"><input id="password" type="password" placeholder="Password">
 <button id="mainBtn" onclick="submit()">Login</button><p id="msg"></p>
