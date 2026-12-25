@@ -294,6 +294,71 @@ def sample_call():
     call={"id":uuid.uuid4().hex[:8],"agent_name":"coding agent","summary":"MVP working, login and dashboard added","question":"Should I deploy now?","status":"completed","user_response":"Yes deploy it","transcript":[{"role":"assistant","en_text":"Hi Tabish, MVP working. Deploy now?"},{"role":"user","en_text":"Yes deploy it."},{"role":"assistant","en_text":"Got it."}],"source":"sample","created_at":int(time.time())}
     calls.insert(0,call); save_calls(calls); return call
 
+# Text test mode: same pipeline as a real call, Sarvam replaced by typed
+# conversation. Coding agent connects exactly like a real call: it loops
+# wait_for_result(call_id), sees pending_question, answers via
+# answer_question -> /api/answer, this endpoint returns that answer in trace.
+# Callback URL for webhook systems comes after this works.
+@app.post("/api/simulate")
+async def simulate(body: dict):
+    summary=str(body.get("summary",""))[:600]; question=str(body.get("question",""))[:300]
+    event=str(body.get("event","finished")); wait_s=max(0,min(int(body.get("wait_seconds",0)),25))
+    raw=body.get("conversation","")
+    turns=[]
+    if isinstance(raw,list):
+        for t in raw:
+            if isinstance(t,dict): turns.append((str(t.get("role","user")).lower(),str(t.get("text") or t.get("en_text") or "")))
+    else:
+        for line in str(raw).splitlines():
+            line=line.strip()
+            if not line: continue
+            low=line.lower()
+            if low.startswith(("you:","user:","human:")): turns.append(("user",line.split(":",1)[1].strip()))
+            elif low.startswith(("assistant:","agent:","ghanti:")): turns.append(("assistant",line.split(":",1)[1].strip()))
+            else: turns.append(("user",line))
+    trace=[]; tool_calls=[]; transcript=[]; user_response=""
+    try:
+        check_conditions(event); trace.append({"step":"conditions","detail":f"event={event} allowed, call would ring"})
+    except HTTPException as e:
+        trace.append({"step":"conditions","detail":f"blocked: {e.detail}, no call, no credit"})
+        return {"ok":False,"blocked":True,"trace":trace,"tool_calls":[],"user_response":""}
+    opening=f"Hi, {summary}. {question}".strip()
+    transcript.append({"role":"assistant","en_text":opening})
+    trace.append({"step":"voice_agent","detail":opening})
+    call={"id":uuid.uuid4().hex[:12],"created_at":int(time.time()),"status":"simulated","summary":summary,"question":question,"agent_name":"coding agent","source":"simulate","event":event,"context":str(body.get("context",""))[:2000],"user_response":"","transcript":transcript}
+    calls=load_calls(); calls.insert(0,call); save_calls(calls)
+    trace.append({"step":"call_record","detail":f"call_id={call['id']} saved, coding agent loops wait_for_result('{call['id']}')"})
+    for role,text in turns:
+        if not text: continue
+        transcript.append({"role":role,"en_text":text})
+        if role!="user": continue
+        is_q=text.strip().endswith("?") or text.lower().split(" ")[0] in ("what","why","how","where","which","when","who","can","is","did")
+        if is_q:
+            pending={"id":uuid.uuid4().hex[:8],"question":text,"created_at":int(time.time()),"answer":""}
+            _calls.store.set("pending_question",pending)
+            tool_calls.append({"tool":"ask_coding_agent","question":text})
+            trace.append({"step":"tool_call","detail":f"ask_coding_agent(question={text!r}) -> pending_question set, coding agent sees it in wait_for_result"})
+            answer=str(body.get("coding_agent_answer",""))
+            waited=0.0
+            while not answer and waited<wait_s:
+                await asyncio.sleep(0.5); waited+=0.5
+                cur=_calls.store.get("pending_question",{})
+                if cur.get("id")==pending["id"] and cur.get("answer"): answer=cur["answer"]
+            if not answer: answer="(no coding agent answer in time, would pass question after call)"
+            tool_calls[-1]["answer"]=answer
+            transcript.append({"role":"assistant","en_text":answer})
+            trace.append({"step":"tool_result","detail":f"coding agent answered: {answer}"})
+        else:
+            user_response=text
+            trace.append({"step":"user_response","detail":f"captured reply for coding agent: {text}"})
+    call["status"]="completed"; call["user_response"]=user_response; call["transcript"]=transcript
+    calls=load_calls()
+    for c in calls:
+        if c["id"]==call["id"]: c.update(call)
+    save_calls(calls)
+    trace.append({"step":"done","detail":"wait_for_result now returns user_response + transcript to coding agent"})
+    return {"ok":True,"call_id":call["id"],"trace":trace,"tool_calls":tool_calls,"user_response":user_response,"transcript":transcript}
+
 # Live mid-call questions: Sarvam API tool -> /api/ask waits -> coding agent
 # sees pending_question via get_call_result -> answers via MCP -> same call.
 def _last_user_text(transcript):

@@ -15,8 +15,12 @@ Read bottom for pending. Only Completed / Progress.
 - MCP call_me context: coding agent preloads file snippet/diff/error, voice agent answers follow-ups from it
 - Live mid-call question backend: /api/ask waits, MCP answer_question replies on same call
 - MCP wait_for_result loop: coding agent handles pending_question, then final reply + transcript
+- Waitlist table in SQLite + super admin console (hidden from normal users, logout)
+- Permanent backend tests: tests/test_app.py, 7 passing
 
 ## Progress (pending, in order)
+- DAY 2 MAJOR: voice agent testing without calls, use Sarvam Canvas test agent (Chat/Voice) + Tests tab simulated conversations + AI judge, cases in docs/voice-agent-tests.md. Do not build own simulator.
+- Waitlist: import all 6 Blob rows (duplicates kept) + form saves both SQLite and Blob, code ready local, deploy/push pending
 - Waitlist Google Sheet mirror: pushed, Apps Script + Vercel env pending
 - Waitlist members API: pushed, WAITLIST_ADMIN_SECRET env pending
 - Sarvam API tool ask_coding_agent config in Voice Agents dashboard

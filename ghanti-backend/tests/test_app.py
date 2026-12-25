@@ -17,7 +17,7 @@ def _token(email):
     return c.post("/api/login",json={"email":email,"password":"secret123"}).json()["token"]
 def test_waitlist():
     assert c.post("/api/waitlist",json={"email":"Wait@Test.com"}).json()["ok"]
-    assert c.post("/api/waitlist",json={"email":"wait@test.com"}).json()["added"] is False
+    assert c.post("/api/waitlist",json={"email":"wait@test.com"}).json()["added"] is True  # duplicates kept
     assert c.post("/api/waitlist",json={"email":"nope"}).status_code==400
 def test_me_link_only_for_admin():
     admin=_token("admin@test.com"); other=_token("other@test.com")
@@ -33,6 +33,11 @@ def test_data_tables_hidden_from_normal_users():
     assert c.get("/api/data/tables",headers={"Authorization":"Bearer "+other}).status_code==404
     assert c.get("/api/data/tables").status_code==401
     assert c.get("/api/admin/me",headers={"Authorization":"Bearer "+admin}).status_code==404
+def test_simulate_text_conversation_tool_call():
+    r=c.post("/api/simulate",json={"summary":"Login done","question":"Deploy now?","conversation":"You: What is in app.py?\nYou: Yes deploy it","coding_agent_answer":"FastAPI routes"})
+    d=r.json(); assert d["ok"] and d["user_response"]=="Yes deploy it"
+    assert d["tool_calls"][0]["tool"]=="ask_coding_agent" and d["tool_calls"][0]["answer"]=="FastAPI routes"
+    assert c.get("/api/calls/"+d["call_id"]).json()["status"]=="completed"
 def test_dashboard_hides_admin_and_has_logout():
     html=c.get("/ui/dashboard.html").text
     assert "admin" not in html.lower() and "console" not in html.lower()

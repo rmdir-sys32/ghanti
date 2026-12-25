@@ -30,7 +30,8 @@
 <div class="actions"><button onclick="saveOwner()">Save owner</button></div><p id="ownerStatus" class="muted"></p></section>
 <section class="card" id="test"><h2>Test call</h2>
 <label>Summary<input id="summary" placeholder="Summary"></label><label>Question<input id="question" placeholder="Question"></label><label>Event <select id="event"><option>finished</option><option>stuck</option><option>in doubt</option><option>emergency</option></select></label><label>Context (file snippet) <input id="context" placeholder="Optional, for follow-up questions"></label>
-<div class="actions"><button onclick="testCall()">Call me</button><button class="secondary" onclick="hardcoded()">Use sample transcript</button></div><p id="limit" class="muted"></p></section>
+<div class="actions"><button onclick="testCall()">Call me</button><button class="secondary" onclick="hardcoded()">Use sample transcript</button></div><p id="limit" class="muted"></p><h3>Text test (no call)</h3><label>Conversation, one line each: You: ... / Assistant: ...<textarea id="simText" rows="4" style="width:100%">You: What is written in app.py?
+You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank = wait for real coding agent)<input id="simAnswer" placeholder="app.py has the FastAPI routes"></label><div class="actions"><button class="secondary" onclick="simulate()">Run text test</button></div><pre id="simOut" class="muted" style="white-space:pre-wrap"></pre></section>
 <section class="card" id="conditions"><h2>Conditions</h2>
 <label>Call me when <select id="cond"><option>finished</option><option>stuck</option><option>in doubt</option><option>emergency</option><option>any</option></select></label>
 <label>Quiet hours <input id="quiet" placeholder="23:00-07:00"></label><label>Cooldown (minutes) <input id="cooldown" type="number" min="0" max="1440" placeholder="0"></label>
@@ -115,6 +116,7 @@ async function loadConditions(){try{const c=await api('conditions');$('cond').va
 fixCallsPage();render();load();loadConditions();setInterval(load,5000)
 document.getElementById('logout').onclick=()=>localStorage.removeItem('ghanti_token')
 fetch('/api/me',{headers:{Authorization:'Bearer '+(localStorage.ghanti_token||'')}}).then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.link)return;const a=document.createElement('a');a.href=d.link.href;a.textContent=d.link.label;document.getElementById('navigation').insertBefore(a,document.getElementById('logout'))}).catch(()=>{})
+async function simulate(){$('simOut').textContent='Running...';try{const r=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:$('summary').value||'Login and dashboard done',question:$('question').value||'Deploy now?',event:$('event').value,context:$('context').value,conversation:$('simText').value,coding_agent_answer:$('simAnswer').value,wait_seconds:$('simAnswer').value?0:20})});const d=await r.json();$('simOut').textContent=(d.trace||[]).map(t=>'['+t.step+'] '+t.detail).join('\n')+'\n\nTool calls: '+JSON.stringify(d.tool_calls)+'\nYour reply to coding agent: '+(d.user_response||'(none)');load()}catch(e){$('simOut').textContent='Failed: '+e.message}}
 </script></body></html>
 
 

@@ -11,6 +11,15 @@ export default async function handler(req, res) {
       access: 'private',
       contentType: 'application/json'
     });
+    // Main database: SQLite on the VM. Blob above stays as backup,
+    // so a VM outage never loses a signup.
+    try {
+      await fetch('https://ghanti.pi4labs.xyz/api/waitlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+    } catch {}
     // Mirror to private Google Sheet for easy viewing. Blob is source of
     // truth: sheet failure must never block a signup.
     if (process.env.WAITLIST_SHEET_WEBHOOK_URL) {

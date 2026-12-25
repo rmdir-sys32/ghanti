@@ -6,10 +6,13 @@ DB = DATA / "ghanti.db"
 def _db():
     c = sqlite3.connect(DB)
     c.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
-    c.execute("CREATE TABLE IF NOT EXISTS waitlist (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, joined_at TEXT NOT NULL)")
+    c.execute("CREATE TABLE IF NOT EXISTS waitlist (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL)")
+    sql=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='waitlist'").fetchone()[0]
+    if "UNIQUE" in sql.upper():  # migrate old table so duplicate signups are kept
+        c.executescript("CREATE TABLE waitlist_new (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL); INSERT INTO waitlist_new SELECT * FROM waitlist; DROP TABLE waitlist; ALTER TABLE waitlist_new RENAME TO waitlist;")
     return c
 def add_waitlist(email, joined_at):
-    c=_db(); cur=c.execute("INSERT OR IGNORE INTO waitlist(email,joined_at) VALUES (?,?)", (email, joined_at)); c.commit(); n=cur.rowcount; c.close(); return n > 0
+    c=_db(); c.execute("INSERT INTO waitlist(email,joined_at) VALUES (?,?)", (email, joined_at)); c.commit(); c.close(); return True
 def tables():
     c=_db(); names=[r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
     out=[]

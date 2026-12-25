@@ -65,3 +65,5 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-26 03:41 IST: Logout button added to dashboard and admin page, clears token.
 - 2026-12-26 03:43 IST: Admin hidden from traces: /api/me for all users, console.html, no admin endpoint or dashboard source mention.
 - 2026-12-26 03:44 IST: Permanent tests added for waitlist, admin visibility, hidden routes, logout.
+- 2026-12-26 03:51 IST: Day 2 major: voice testing via Sarvam Canvas test agent + Tests tab, cases in docs/voice-agent-tests.md, no own simulator.
+- 2026-12-26 03:53 IST: Text test mode /api/simulate: typed conversation, tool-call trace, coding agent via wait_for_result/answer_question, callback URL next.
