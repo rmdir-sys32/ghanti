@@ -19,7 +19,7 @@
       <input type="email" id="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Email address" required>
       <button type="submit">Join the Waitlist</button>
     </form>
-    <p class="note" id="note" role="status">Early access is opening soon.</p>
+    <p class="note" id="note" role="status">Early access is opening soon. Invitation mails might land in Spam, please check there too.</p>
   </section>
 
   <section class="faq" aria-labelledby="faq-title">
@@ -104,7 +104,7 @@ document.getElementById('waitlist').addEventListener('submit', function (e) {
   }).then(function (r) {
     if (!r.ok) throw new Error('failed');
     confetti();
-    note.innerHTML = 'You\'re on the list. <a class="x-link" href="https://x.com/tabishcodes" target="_blank" rel="noopener">Follow @tabishcodes on X</a> for updates.';
+    note.innerHTML = 'You\'re on the list. <a class="x-link" href="https://x.com/tabishcodes" target="_blank" rel="noopener">Follow @tabishcodes on X</a> for updates. Invitation mails might land in Spam, please check there too.';
     document.getElementById('email').value = '';
   }).catch(function () {
     note.textContent = 'Something went wrong. Please try again.';
