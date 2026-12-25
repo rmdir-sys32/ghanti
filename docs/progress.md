@@ -62,3 +62,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-26 03:38 IST: Deployed to VM, ADMIN_EMAIL set, 4 unique existing waitlist members imported, live admin 401 without token.
 - 2026-12-26 03:39 IST: Super Admin link removed from dashboard, admin page separate direct URL only.
 - 2026-12-26 03:40 IST: Super Admin link shown only after server confirms admin email login via /api/admin/me.
+- 2026-12-26 03:41 IST: Logout button added to dashboard and admin page, clears token.
