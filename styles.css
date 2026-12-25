@@ -101,3 +101,20 @@
 
   .x-link { color: var(--accent); text-decoration: none; font-weight: 600; }
   .x-link:hover { text-decoration: underline; }
+
+  .hackathon-pill {
+    display: inline-block;
+    margin-bottom: 32px;
+    padding: 8px 18px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--label);
+    text-decoration: none;
+    background: rgba(221, 4, 38, 0.08);
+    border: 1px solid rgba(221, 4, 38, 0.18);
+    border-radius: 980px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .hackathon-pill:hover { background: rgba(221, 4, 38, 0.14); }
