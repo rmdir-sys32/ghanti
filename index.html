@@ -64,6 +64,34 @@ if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     }, 450);
   }, 3000);
 }
+
+function confetti() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var c = document.createElement('canvas');
+  c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:99';
+  document.body.appendChild(c);
+  var x = c.getContext('2d');
+  c.width = innerWidth; c.height = innerHeight;
+  var colors = ['#dd0426', '#1d1d1f', '#ffd60a', '#0071ec'];
+  var parts = [];
+  for (var i = 0; i < 140; i++) parts.push({
+    x: innerWidth / 2, y: innerHeight * 0.55,
+    vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 13 - 5,
+    s: Math.random() * 8 + 4, r: Math.random() * Math.PI,
+    vr: (Math.random() - 0.5) * 0.3, col: colors[i % colors.length]
+  });
+  var t = 0;
+  (function frame() {
+    x.clearRect(0, 0, c.width, c.height);
+    parts.forEach(function (p) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.35; p.r += p.vr;
+      x.save(); x.translate(p.x, p.y); x.rotate(p.r);
+      x.fillStyle = p.col; x.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6);
+      x.restore();
+    });
+    if (++t < 110) requestAnimationFrame(frame); else c.remove();
+  })();
+}
 document.getElementById('waitlist').addEventListener('submit', function (e) {
   e.preventDefault();
   var note = document.getElementById('note');
@@ -75,7 +103,8 @@ document.getElementById('waitlist').addEventListener('submit', function (e) {
     body: JSON.stringify({ email: email })
   }).then(function (r) {
     if (!r.ok) throw new Error('failed');
-    note.textContent = "You're on the list. We'll ring you soon.";
+    confetti();
+    note.innerHTML = 'You\'re on the list. <a class="x-link" href="https://x.com/tabishcodes" target="_blank" rel="noopener">Follow @tabishcodes on X</a> for updates.';
     document.getElementById('email').value = '';
   }).catch(function () {
     note.textContent = 'Something went wrong. Please try again.';
