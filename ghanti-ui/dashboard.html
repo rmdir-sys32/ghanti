@@ -113,9 +113,8 @@ async function saveConditions(){try{await api('conditions',{trigger:$('cond').va
 function testCall(){send('test','calls',{summary:$('summary').value,question:$('question').value,context:$('context').value,agent_name:'coding agent',source:'ui',event:$('event').value})}
 async function loadConditions(){try{const c=await api('conditions');$('cond').value=c.trigger;$('quiet').value=c.quiet_hours;$('cooldown').value=c.cooldown_minutes}catch{}}
 fixCallsPage();render();load();loadConditions();setInterval(load,5000)
-// Super Admin link only after server confirms admin email login. Normal users never see it.
 document.getElementById('logout').onclick=()=>localStorage.removeItem('ghanti_token')
-fetch('/api/admin/me',{headers:{Authorization:'Bearer '+(localStorage.ghanti_token||'')}}).then(r=>{if(!r.ok)return;const a=document.createElement('a');a.href='admin.html';a.textContent='Super Admin';document.getElementById('navigation').insertBefore(a,document.getElementById('logout'))}).catch(()=>{})
+fetch('/api/me',{headers:{Authorization:'Bearer '+(localStorage.ghanti_token||'')}}).then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.link)return;const a=document.createElement('a');a.href=d.link.href;a.textContent=d.link.label;document.getElementById('navigation').insertBefore(a,document.getElementById('logout'))}).catch(()=>{})
 </script></body></html>
 
 

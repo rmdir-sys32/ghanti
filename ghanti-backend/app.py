@@ -350,7 +350,7 @@ def _jwt_email(authorization):
 def require_admin(authorization):
     email = _jwt_email(authorization)
     if email not in ADMIN_EMAILS:
-        raise HTTPException(403, "super admin only")
+        raise HTTPException(404, "not found")
     return email
 class WaitlistRequest(BaseModel):
     email: str
@@ -362,14 +362,18 @@ def join_waitlist(req: WaitlistRequest):
     joined = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     added = _calls.store.add_waitlist(email, joined)
     return {"ok": True, "added": added}
-@app.get("/api/admin/me")
-def admin_me(authorization: str = Header(default="")):
-    return {"email": require_admin(authorization), "is_admin": True}
-@app.get("/api/admin/tables")
+@app.get("/api/me")
+def me(authorization: str = Header(default="")):
+    email = _jwt_email(authorization)
+    out = {"email": email}
+    if email in ADMIN_EMAILS:
+        out["link"] = {"label": "Super Admin", "href": "console.html"}
+    return out
+@app.get("/api/data/tables")
 def admin_tables(authorization: str = Header(default="")):
     require_admin(authorization)
     return _calls.store.tables()
-@app.get("/api/admin/tables/{name}")
+@app.get("/api/data/tables/{name}")
 def admin_table(name: str, authorization: str = Header(default="")):
     require_admin(authorization)
     rows = _calls.store.table_rows(name)
