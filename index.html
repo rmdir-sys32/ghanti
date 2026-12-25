@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghanti — Your coding agent rings you when it's done</title>
+<meta name="description" content="Ghanti calls you when your coding agent finishes, gets stuck, or needs your approval. Answer by voice. Your reply goes back to the agent.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="name"><img class="logo" src="logo.svg" alt="Ghanti logo">Ghanti</div>
+    <h1 id="headline">Enter the era of two-way communication with your agent.</h1>
+    <p class="sub">When your agent finishes, gets stuck, or needs a decision, Ghanti rings you. Reply by voice, and your answer goes straight back. Walk away from the terminal.</p>
+    <form id="waitlist">
+      <input type="email" id="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Email address" required>
+      <button type="submit">Join the Waitlist</button>
+    </form>
+    <p class="note" id="note" role="status">Early access is opening soon.</p>
+  </section>
+
+  <section class="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions</h2>
+    <div class="q">
+      <h3>How does Ghanti work?</h3>
+      <p>Connect Ghanti to your coding agent once. When the agent finishes, gets blocked, or needs a decision, your phone rings. Ghanti speaks the summary, you reply by voice, and your answer is sent back to the agent so it can continue.</p>
+    </div>
+    <div class="q">
+      <h3>Which agents does it work with?</h3>
+      <p>Ghanti is being built to work with coding agents like Claude Code and Codex, and any tool that can send a simple event.</p>
+    </div>
+    <div class="q">
+      <h3>Do I need to install an app?</h3>
+      <p>No. Ghanti is a real phone call. If your phone can ring, Ghanti works.</p>
+    </div>
+    <div class="q">
+      <h3>Will it call me for everything?</h3>
+      <p>No. You decide what is worth a call: finished tasks, approvals, or only urgent blocks. Quiet hours and limits keep it from ever spamming you.</p>
+    </div>
+    <div class="q">
+      <h3>When can I try it?</h3>
+      <p>Ghanti is in early development. Join the waitlist and you will be among the first to get access.</p>
+    </div>
+  </section>
+
+  <footer>Ghanti. Built in India.</footer>
+</main>
+<script>
+var headlines = [
+  'Enter the era of two-way communication with your agent.',
+  'Drop the monologue.<br>Hear what your agent has to say.'
+];
+var hi = 0, h1 = document.getElementById('headline');
+if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  setInterval(function () {
+    h1.classList.add('flip');
+    setTimeout(function () {
+      hi = (hi + 1) % headlines.length;
+      h1.innerHTML = headlines[hi];
+      h1.classList.remove('flip');
+    }, 450);
+  }, 3000);
+}
+document.getElementById('waitlist').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var note = document.getElementById('note');
+  var email = document.getElementById('email').value.trim();
+  note.textContent = 'Joining...';
+  fetch('/api/waitlist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email })
+  }).then(function (r) {
+    if (!r.ok) throw new Error('failed');
+    note.textContent = "You're on the list. We'll ring you soon.";
+    document.getElementById('email').value = '';
+  }).catch(function () {
+    note.textContent = 'Something went wrong. Please try again.';
+  });
+});
+</script>
+</body>
+</html>
