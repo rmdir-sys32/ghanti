@@ -56,3 +56,6 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-26 03:16 IST: Waitlist Google Sheet created, sheet mirror code local, setup doc added.
 - 2026-12-26 03:24 IST: Secret-protected waitlist members API added local, no browser needed.
 - 2026-12-26 03:25 IST: Alien chose Google Sheet, pushed waitlist sheet mirror + members API.
+- 2026-12-26 03:28 IST: Supabase plan for whole project added, web table view, no VM login.
+- 2026-12-26 03:30 IST: Vercel Supabase free limit hit, separate Supabase app route, schema SQL ready.
+- 2026-12-26 03:34 IST: SQLite waitlist + super admin page built, 14 local tests pass, pushed on Alien say.

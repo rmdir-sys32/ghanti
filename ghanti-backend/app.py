@@ -332,3 +332,54 @@ def answer_question(body: dict, x_api_key: str = Header(default="")):
     pending["answer"] = str(body.get("answer", ""))[:1000]
     _calls.store.set("pending_question", pending)
     return {"ok": True}
+
+# Waitlist in SQLite + super admin (only ADMIN_EMAIL, JWT checked server-side).
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+def _jwt_email(authorization):
+    token = authorization.removeprefix("Bearer ").strip()
+    try:
+        h, pl, sig = token.split(".")
+        def b(x): return base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+        expect = b(hmac.new(JWT_SECRET.encode(), f"{h}.{pl}".encode(), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expect): raise ValueError
+        data = json.loads(base64.urlsafe_b64decode(pl + "=" * (-len(pl) % 4)))
+        if data.get("exp", 0) < _time.time(): raise ValueError
+        return str(data.get("sub", "")).lower()
+    except Exception:
+        raise HTTPException(401, "login required")
+def require_admin(authorization):
+    email = _jwt_email(authorization)
+    if not ADMIN_EMAIL or email != ADMIN_EMAIL:
+        raise HTTPException(403, "super admin only")
+    return email
+class WaitlistRequest(BaseModel):
+    email: str
+@app.post("/api/waitlist")
+def join_waitlist(req: WaitlistRequest):
+    email = req.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1] or len(email) > 254:
+        raise HTTPException(400, "valid email required")
+    joined = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    added = _calls.store.add_waitlist(email, joined)
+    return {"ok": True, "added": added}
+@app.get("/api/admin/me")
+def admin_me(authorization: str = Header(default="")):
+    return {"email": require_admin(authorization), "is_admin": True}
+@app.get("/api/admin/tables")
+def admin_tables(authorization: str = Header(default="")):
+    require_admin(authorization)
+    return _calls.store.tables()
+@app.get("/api/admin/tables/{name}")
+def admin_table(name: str, authorization: str = Header(default="")):
+    require_admin(authorization)
+    rows = _calls.store.table_rows(name)
+    if rows is None: raise HTTPException(404, "table not found")
+    for row in rows:  # never show password hashes or tokens, even to admin
+        for col in list(row):
+            if col == "v" and row.get("k") == "users":
+                try:
+                    users = json.loads(row[col])
+                    row[col] = json.dumps({e: {"registered": True} for e in users})
+                except Exception:
+                    row[col] = "[hidden]"
+    return {"name": name, "rows": rows}

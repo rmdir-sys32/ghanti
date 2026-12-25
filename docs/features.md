@@ -17,8 +17,9 @@ Read bottom for pending. Only Completed / Progress.
 - MCP wait_for_result loop: coding agent handles pending_question, then final reply + transcript
 
 ## Progress (pending, in order)
-- Waitlist Google Sheet mirror: sheet created, API code local, Apps Script + Vercel env + push pending
-- Waitlist members API: secret-protected /api/members code local, env + push pending
+- Import existing Blob waitlist members into SQLite, deploy to VM with ADMIN_EMAIL env
+- Waitlist Google Sheet mirror: pushed, Apps Script + Vercel env pending
+- Waitlist members API: pushed, WAITLIST_ADMIN_SECRET env pending
 - Sarvam API tool ask_coding_agent config in Voice Agents dashboard
 - Real call test + recording + Saaras transcript
 - Dashboard lock / auth guard
