@@ -27,7 +27,7 @@ Read bottom for pending. Only Completed / Progress.
 - Real call test + recording + Saaras transcript
 - Dashboard lock / auth guard
 - MCP test with real coding agent
-- Mayura translate + Prism urgency in code
+- No Mayura/Prism: voice agent auto-translates, emergency (health tracker) must always call, no urgency decision
 - Indian languages in voice agent
 - Multiple devices, per-device conditions:
   - Each connection: name, own API key/webhook, own conditions, own phone

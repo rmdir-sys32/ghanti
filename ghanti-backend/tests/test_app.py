@@ -38,6 +38,11 @@ def test_simulate_text_conversation_tool_call():
     d=r.json(); assert d["ok"] and d["user_response"]=="Yes deploy it"
     assert d["tool_calls"][0]["tool"]=="ask_coding_agent" and d["tool_calls"][0]["answer"]=="FastAPI routes"
     assert c.get("/api/calls/"+d["call_id"]).json()["status"]=="completed"
+def test_emergency_always_calls():
+    c.post("/api/conditions",json={"trigger":"finished","quiet_hours":"00:00-23:59","cooldown_minutes":60})
+    d=c.post("/api/simulate",json={"summary":"Heart rate high","question":"Call family?","event":"emergency","conversation":"You: Yes call them"}).json()
+    assert d["ok"] and d["user_response"]=="Yes call them"
+    c.post("/api/conditions",json={"trigger":"any","quiet_hours":"","cooldown_minutes":0})
 def test_dashboard_hides_admin_and_has_logout():
     html=c.get("/ui/dashboard.html").text
     assert "admin" not in html.lower() and "console" not in html.lower()

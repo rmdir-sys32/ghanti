@@ -76,6 +76,7 @@ def _minutes(hhmm):
     h, m = hhmm.strip().split(":"); return int(h) * 60 + int(m)
 
 def check_conditions(event: str):
+    if event == "emergency": return  # health tracker etc: always call, no decision
     cond = load_conditions()
     if cond["trigger"] not in ("any", event):
         raise HTTPException(409, f"condition not met: call only when {cond['trigger']}")
