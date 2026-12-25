@@ -118,3 +118,5 @@
     transition: background 0.3s cubic-bezier(0.32, 0.72, 0, 1);
   }
   .hackathon-pill:hover { background: rgba(221, 4, 38, 0.14); }
+
+  .inline-icon { width: 1.05em; height: 1.05em; vertical-align: -0.18em; margin: 0 0.08em; }
