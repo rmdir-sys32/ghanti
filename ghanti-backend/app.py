@@ -334,7 +334,7 @@ def answer_question(body: dict, x_api_key: str = Header(default="")):
     return {"ok": True}
 
 # Waitlist in SQLite + super admin (only ADMIN_EMAIL, JWT checked server-side).
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+ADMIN_EMAILS = {e.strip().lower() for e in os.getenv("ADMIN_EMAIL", "").split(",") if e.strip()}
 def _jwt_email(authorization):
     token = authorization.removeprefix("Bearer ").strip()
     try:
@@ -349,7 +349,7 @@ def _jwt_email(authorization):
         raise HTTPException(401, "login required")
 def require_admin(authorization):
     email = _jwt_email(authorization)
-    if not ADMIN_EMAIL or email != ADMIN_EMAIL:
+    if email not in ADMIN_EMAILS:
         raise HTTPException(403, "super admin only")
     return email
 class WaitlistRequest(BaseModel):
