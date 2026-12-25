@@ -6,10 +6,22 @@ export default async function handler(req, res) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Invalid email' });
   try {
     const name = `waitlist/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.json`;
-    await put(name, JSON.stringify({ email, joinedAt: new Date().toISOString() }), {
+    const joinedAt = new Date().toISOString();
+    await put(name, JSON.stringify({ email, joinedAt }), {
       access: 'private',
       contentType: 'application/json'
     });
+    // Mirror to private Google Sheet for easy viewing. Blob is source of
+    // truth: sheet failure must never block a signup.
+    if (process.env.WAITLIST_SHEET_WEBHOOK_URL) {
+      try {
+        await fetch(process.env.WAITLIST_SHEET_WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, joinedAt, secret: process.env.WAITLIST_SHEET_SECRET || '' })
+        });
+      } catch {}
+    }
     return res.status(200).json({ ok: true });
   } catch (e) {
     return res.status(500).json({ error: 'Could not save' });

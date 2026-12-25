@@ -53,3 +53,6 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-26 03:07 IST: docs/mid-call-flow.md flowchart and try steps added.
 - 2026-12-26 03:09 IST: Make a call button added to call log header, opens Test call section.
 - 2026-12-26 03:11 IST: Pushed call log, conditions, live mid-call question loop and docs to GitHub on Alien say.
+- 2026-12-26 03:16 IST: Waitlist Google Sheet created, sheet mirror code local, setup doc added.
+- 2026-12-26 03:24 IST: Secret-protected waitlist members API added local, no browser needed.
+- 2026-12-26 03:25 IST: Alien chose Google Sheet, pushed waitlist sheet mirror + members API.
