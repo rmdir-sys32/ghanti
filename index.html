@@ -6,15 +6,22 @@
 <title>Ghanti — Your coding agent rings you when it's done</title>
 <meta name="description" content="Ghanti calls you when your coding agent finishes, gets stuck, or needs your approval. Answer by voice. Your reply goes back to the agent.">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <main>
+<img class="sticker s1" src="stickers/ring-ring.webp" alt="" aria-hidden="true">
+<img class="sticker s2" src="stickers/walk-away.webp" alt="" aria-hidden="true">
+<img class="sticker s3" src="stickers/cooking.webp" alt="" aria-hidden="true">
+<img class="sticker s4" src="stickers/stuck.webp" alt="" aria-hidden="true">
+
   <section class="hero">
     <a class="hackathon-pill" href="https://www.sarvam.ai/year-end-hackathon" target="_blank" rel="noopener">Building for Sarvam Year-End Hackathon ↗</a>
     <div class="name"><img class="logo" src="logo.svg" alt="Ghanti logo">Ghanti</div>
     <h1 id="headline">Enter the era of two-way communication with your agent.</h1>
-    <p class="sub">When your agent <svg class="inline-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="#dd0426" stroke-width="2.2"/><path d="M8 12.5l2.6 2.6L16 9.5" fill="none" stroke="#dd0426" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> finishes, <svg class="inline-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="7" rx="1.5" fill="none" stroke="#dd0426" stroke-width="2.2"/><path d="M7 14l3-7M12 14l3-7M17 14l3-7" stroke="#dd0426" stroke-width="2.2"/><path d="M6 14v5M18 14v5" stroke="#dd0426" stroke-width="2.2" stroke-linecap="round"/></svg> gets stuck, or <svg class="inline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14c0-4-6-3-6-8M12 14c0-4 6-3 6-8" fill="none" stroke="#dd0426" stroke-width="2.2" stroke-linecap="round"/><path d="M3.5 9L6 5.5L8.5 9M15.5 9L18 5.5L20.5 9" fill="none" stroke="#dd0426" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> needs a decision, Ghanti rings you. Reply by voice, and your answer goes straight back. Walk away from the terminal.</p>
+    <p class="sub">Agent uses Ghanti to call you when your agent is <br> <span class="kw">finished <i class="ph ph-check-circle inline-icon" aria-hidden="true"></i></span>, <span class="kw">stuck <i class="ph ph-barricade inline-icon" aria-hidden="true"></i></span>, or <span class="kw">in doubt <i class="ph ph-git-fork inline-icon fork" aria-hidden="true"></i></span>
+     <br>Be truly <span class="kw">AFK <span class="crossed" aria-hidden="true"><i class="ph ph-keyboard inline-icon"></i></span></span>.</p>
     <form id="waitlist">
       <input type="email" id="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Email address" required>
       <button type="submit">Join the Waitlist</button>
