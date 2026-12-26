@@ -186,7 +186,7 @@ async def simulate(simulate_request: dict):
         "user_response": user_response,
         "transcript": transcript,
         "env": config.GHANTI_ENV,
-        "db": config.DATABASE_PATH.name,
+        "db": config.DATABASE_LABEL,
     }
 
 

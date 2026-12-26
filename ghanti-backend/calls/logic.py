@@ -312,4 +312,4 @@ def sample_call():
         "sample_record_saved",
         "hardcoded sample transcript saved; no real call placed, not counted",
     )
-    return {**call, "trace": store.load_trace(call["id"]), "env": config.GHANTI_ENV, "db": config.DATABASE_PATH.name}
+    return {**call, "trace": store.load_trace(call["id"]), "env": config.GHANTI_ENV, "db": config.DATABASE_LABEL}

@@ -27,6 +27,8 @@ Read bottom for pending. Only Completed / Progress.
 - Call log always shows full table (loading skeleton / No calls yet / error), Connect cards only on Connect page, cache-busted dashboard JS/CSS
 - Root / serves styled landing page (CSS/logo via /ui/) with Sign up / Sign in buttons to login, no waitlist form; dashboard/login unchanged
 
+- Neon Postgres live on VM (DATABASE_URL, migrated prod data, health neon-postgres)
+
 ## Progress (pending, in order)
 - DAY 2 MAJOR: voice agent testing without calls, use Sarvam Canvas test agent (Chat/Voice) + Tests tab simulated conversations + AI judge, cases in docs/voice-agent-tests.md. Do not build own simulator.
 - Waitlist: import all 6 Blob rows (duplicates kept) + form saves both SQLite and Blob, code ready local, deploy/push pending

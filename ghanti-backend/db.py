@@ -1,4 +1,7 @@
-"""Database: all SQLite storage for Ghanti, in one file.
+"""Database: all Ghanti storage in one file (Neon Postgres or SQLite).
+
+DATABASE_URL set -> Neon Postgres (psycopg, pooled URL for app traffic).
+No DATABASE_URL -> local SQLite dev/prod files, same tables either way.
 
 What is stored where:
 - calls    one row per phone call (summary, status, owner's spoken
@@ -33,6 +36,52 @@ import config
 # Database file chosen in config.py: GHANTI_ENV=dev|prod swaps between
 # data/ghanti-dev.db and data/ghanti-prod.db, same schema either way.
 DATABASE_PATH = config.DATABASE_PATH
+DATABASE_URL = config.DATABASE_URL
+IS_POSTGRES = bool(DATABASE_URL)
+
+
+class _PostgresConnection:
+    """Thin wrapper so the SQL below runs on Postgres unchanged.
+
+    Translates the few SQLite-isms used here: ? placeholders,
+    INSERT OR REPLACE / OR IGNORE, AUTOINCREMENT. Everything else
+    (TEXT/INTEGER/REAL columns, ON CONFLICT) is standard SQL.
+    """
+
+    def __init__(self, url):
+        import psycopg
+
+        self._conn = psycopg.connect(url, connect_timeout=15)
+
+    @staticmethod
+    def _translate(sql):
+        sql = sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
+        if sql.startswith("INSERT OR REPLACE INTO calls"):
+            sql = sql.replace("INSERT OR REPLACE INTO calls", "INSERT INTO calls")
+            sql += " ON CONFLICT (id) DO UPDATE SET " + ", ".join(
+                f"{c}=EXCLUDED.{c}" for c in CALL_COLUMNS if c != "id"
+            )
+        elif sql.startswith("INSERT OR REPLACE INTO pending_questions"):
+            sql = sql.replace(
+                "INSERT OR REPLACE INTO pending_questions",
+                "INSERT INTO pending_questions",
+            ) + " ON CONFLICT (call_id) DO UPDATE SET id=EXCLUDED.id, question=EXCLUDED.question, answer=EXCLUDED.answer, created_at=EXCLUDED.created_at"
+        elif sql.startswith("INSERT OR REPLACE INTO kv"):
+            sql = sql.replace("INSERT OR REPLACE INTO kv", "INSERT INTO kv")
+            sql += " ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v"
+        elif sql.startswith("INSERT OR IGNORE INTO users"):
+            sql = sql.replace("INSERT OR IGNORE INTO users", "INSERT INTO users")
+            sql += " ON CONFLICT (email) DO NOTHING"
+        return sql.replace("?", "%s")
+
+    def execute(self, sql, params=()):
+        return self._conn.execute(self._translate(sql), tuple(params))
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
 
 # Column order of the calls table, used when inserting a call dict.
 CALL_COLUMNS = [
@@ -59,20 +108,24 @@ def _open_database():
     Runs on every store call: simple and safe at this scale, and it
     means a fresh deploy needs no separate setup step.
     """
-    connection = sqlite3.connect(DATABASE_PATH)
+    if IS_POSTGRES:
+        connection = _PostgresConnection(DATABASE_URL)
+    else:
+        connection = sqlite3.connect(DATABASE_PATH)
     connection.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
     connection.execute(
         "CREATE TABLE IF NOT EXISTS waitlist (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL)"
     )
-    waitlist_table_sql = connection.execute(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='waitlist'"
-    ).fetchone()[0]
-    if "UNIQUE" in waitlist_table_sql.upper():
-        # Old waitlist tables made email UNIQUE, so joining twice crashed.
-        # Rebuild the table without that rule, keeping every existing row.
-        connection.executescript(
-            "CREATE TABLE waitlist_new (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL); INSERT INTO waitlist_new SELECT * FROM waitlist; DROP TABLE waitlist; ALTER TABLE waitlist_new RENAME TO waitlist;"
-        )
+    if not IS_POSTGRES:
+        waitlist_table_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='waitlist'"
+        ).fetchone()[0]
+        if "UNIQUE" in waitlist_table_sql.upper():
+            # Old waitlist tables made email UNIQUE, so joining twice crashed.
+            # Rebuild the table without that rule, keeping every existing row.
+            connection.executescript(
+                "CREATE TABLE waitlist_new (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL); INSERT INTO waitlist_new SELECT * FROM waitlist; DROP TABLE waitlist; ALTER TABLE waitlist_new RENAME TO waitlist;"
+            )
     connection.execute("""CREATE TABLE IF NOT EXISTS calls (
         id TEXT PRIMARY KEY, created_at INTEGER, status TEXT, summary TEXT,
         question TEXT, agent_name TEXT, source TEXT, context TEXT,
@@ -95,11 +148,44 @@ def _open_database():
         "CREATE TABLE IF NOT EXISTS pending_questions (call_id TEXT PRIMARY KEY, id TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)"
     )
     # Legacy event column from the removed event/conditions design.
-    call_columns = [row[1] for row in connection.execute("PRAGMA table_info(calls)")]
-    if "event" in call_columns:
-        connection.execute("ALTER TABLE calls DROP COLUMN event")
+    if IS_POSTGRES:
+        connection.execute("ALTER TABLE calls DROP COLUMN IF EXISTS event")
+    else:
+        call_columns = [row[1] for row in connection.execute("PRAGMA table_info(calls)")]
+        if "event" in call_columns:
+            connection.execute("ALTER TABLE calls DROP COLUMN event")
     connection.commit()
     return connection
+
+
+def _table_names(connection):
+    """All user table names, either database."""
+    if IS_POSTGRES:
+        return [
+            row[0]
+            for row in connection.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name"
+            )
+        ]
+    return [
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+    ]
+
+
+def _column_names(connection, table_name):
+    """Column names of one table, in order, either database."""
+    if IS_POSTGRES:
+        return [
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=? ORDER BY ordinal_position",
+                (table_name,),
+            )
+        ]
+    return [row[1] for row in connection.execute(f'PRAGMA table_info("{table_name}")')]
 
 
 def _read_key_value(connection, key, default_value):
@@ -128,13 +214,10 @@ def _insert_call_row(connection, call):
 def load_calls():
     """Return all calls as dicts, newest first, transcript decoded."""
     connection = _open_database()
-    connection.row_factory = sqlite3.Row
-    rows = [
-        dict(row)
-        for row in connection.execute(
-            "SELECT * FROM calls ORDER BY created_at DESC, rowid DESC"
-        )
-    ]
+    cursor = connection.execute(
+        "SELECT " + ",".join(CALL_COLUMNS) + " FROM calls ORDER BY created_at DESC"
+    )
+    rows = [dict(zip(CALL_COLUMNS, row)) for row in cursor]
     traces = {}
     for call_id, created_at, step, detail in connection.execute(
         "SELECT call_id,created_at,step,detail FROM call_traces ORDER BY id"
@@ -314,17 +397,10 @@ def add_waitlist(email, joined_at):
 def tables():
     """List every table with its columns and row count (admin console)."""
     connection = _open_database()
-    table_names = [
-        row[0]
-        for row in connection.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-        )
-    ]
+    table_names = _table_names(connection)
     table_summaries = []
     for table_name in table_names:
-        column_names = [
-            row[1] for row in connection.execute(f'PRAGMA table_info("{table_name}")')
-        ]
+        column_names = _column_names(connection, table_name)
         row_count = connection.execute(
             f'SELECT COUNT(*) FROM "{table_name}"'
         ).fetchone()[0]
@@ -343,19 +419,15 @@ def table_rows(table_name, limit=500):
     Password hashes are hidden even here.
     """
     connection = _open_database()
-    connection.row_factory = sqlite3.Row
-    known_table_names = [
-        row[0]
-        for row in connection.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-        )
-    ]
-    if table_name not in known_table_names:
+    if table_name not in _table_names(connection):
         connection.close()
         return None
+    column_names = _column_names(connection, table_name)
     rows = [
-        dict(row)
-        for row in connection.execute(f'SELECT * FROM "{table_name}" LIMIT ?', (limit,))
+        dict(zip(column_names, row))
+        for row in connection.execute(
+            f'SELECT {",".join(column_names)} FROM "{table_name}" LIMIT ?', (limit,)
+        )
     ]
     connection.close()
     if table_name == "users":

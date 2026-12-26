@@ -246,3 +246,18 @@ def test_sarvam_payload_and_422_detail(monkeypatch=None):
         assert sarvam._sarvam_is_configured() is False  # localhost webhook = 422, dry-run instead
     finally:
         for k,v in old.items(): setattr(config,k,v)
+
+
+def test_neon_postgres_sql_translation():
+    # DATABASE_URL switches db.py to Neon Postgres; the wrapper must
+    # translate SQLite-isms so the same SQL runs on both databases.
+    import db
+    t = db._PostgresConnection._translate
+    assert t("SELECT * FROM calls WHERE id=?") == "SELECT * FROM calls WHERE id=%s"
+    assert "BIGSERIAL PRIMARY KEY" in t(
+        "CREATE TABLE waitlist (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT)")
+    assert "ON CONFLICT (id) DO UPDATE" in t(
+        "INSERT OR REPLACE INTO calls (id) VALUES (?)")
+    assert "ON CONFLICT (email) DO NOTHING" in t(
+        "INSERT OR IGNORE INTO users VALUES (?,?,?)")
+    assert "ON CONFLICT (k) DO UPDATE" in t("INSERT OR REPLACE INTO kv VALUES (?,?)")

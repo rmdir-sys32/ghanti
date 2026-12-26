@@ -73,7 +73,7 @@ def health_check():
         "ok": True,
         "dry_run": not bool(config.SARVAM_API_KEY and config.SARVAM_APP_ID),
         "env": config.GHANTI_ENV,
-        "db": config.DATABASE_PATH.name,
+        "db": config.DATABASE_LABEL,
     }
 
 

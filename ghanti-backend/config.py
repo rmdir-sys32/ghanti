@@ -49,6 +49,12 @@ DATABASE_PATH = Path(
     os.getenv("GHANTI_DB_PATH") or DATA / f"ghanti-{GHANTI_ENV}.db"
 )
 
+# Neon Postgres: when DATABASE_URL is set (VM prod + local dev branch),
+# db.py uses Postgres and the SQLite files above are only a fallback.
+# Pooled URL for app traffic; DATABASE_URL_UNPOOLED for migrations.
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+DATABASE_LABEL = "neon-postgres" if DATABASE_URL else DATABASE_PATH.name
+
 # Safety cap on total demo calls, so testing cannot burn all credits.
 DEMO_CALL_LIMIT = int(os.getenv("DEMO_CALL_LIMIT", "7"))  # Day 1 credit guard
 
