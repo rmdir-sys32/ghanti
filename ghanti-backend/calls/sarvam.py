@@ -19,6 +19,11 @@ def _sarvam_is_configured():
         and config.SARVAM_ORG_ID
         and config.SARVAM_WORKSPACE_ID
         and config.SARVAM_APP_ID
+        and config.SARVAM_CONNECTION_ID
+        and config.AGENT_PHONE_NUMBER
+        # Sarvam rejects a localhost webhook URL with 422; only a public
+        # https base URL can receive the call-result webhook.
+        and config.PUBLIC_BASE_URL.startswith("https://")
     )
 
 
@@ -55,7 +60,8 @@ async def place_sarvam_call(call: dict, owner_name: str) -> dict:
                 "user_name": owner_name or config.OWNER_NAME,
                 "agent_name": call["agent_name"],
                 "summary": summary_with_context,
-                "context": call.get("context", ""),
+                # No "context" variable: the agent only defines user_name,
+                # agent_name, summary, question; context rides in summary.
                 "question": call["question"],
             },
         },
@@ -71,5 +77,10 @@ async def place_sarvam_call(call: dict, owner_name: str) -> dict:
         response = await http_client.post(
             outbound_url, json=payload, headers={"X-API-Key": config.SARVAM_API_KEY}
         )
-        response.raise_for_status()
+        if response.status_code >= 400:
+            # Keep Sarvam's validation detail; raise_for_status alone
+            # hid the exact 422 reason from the trace.
+            raise RuntimeError(
+                f"Sarvam outbound {response.status_code}: {response.text[:1000]}"
+            )
         return response.json()

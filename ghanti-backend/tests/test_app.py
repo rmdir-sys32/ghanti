@@ -215,3 +215,34 @@ def test_call_log_table_always_rendered_and_connect_hidden():
     assert "No calls yet." in js and 'class="secondary delete"' in js
     assert "dashboard.js?v=" in html  # cache-bust, browsers get latest JS
     assert "https://ghanti.pi4labs.xyz/mcp" in html and "mcp/server.py" not in html
+def test_sarvam_payload_and_422_detail(monkeypatch=None):
+    # Mock Sarvam: payload has only defined variables + https webhook;
+    # a 422 keeps Sarvam's validation detail instead of hiding it.
+    import asyncio, config
+    from calls import sarvam
+    seen={}
+    class Resp:
+        status_code=422; text='{"detail":[{"loc":["webhook_config","url"],"msg":"bad url"}]}'
+        def json(self): return {}
+    class Client:
+        def __init__(self,*a,**k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self,*a): pass
+        async def post(self,url,json,headers): seen.update(url=url,payload=json); return Resp()
+    old={k:getattr(config,k) for k in ("SARVAM_API_KEY","SARVAM_ORG_ID","SARVAM_WORKSPACE_ID","SARVAM_APP_ID","SARVAM_CONNECTION_ID","AGENT_PHONE_NUMBER","PUBLIC_BASE_URL")}
+    try:
+        for k in old: setattr(config,k,"x")
+        config.PUBLIC_BASE_URL="https://ghanti.pi4labs.xyz"; config.AGENT_PHONE_NUMBER="+918000000000"
+        sarvam.httpx.AsyncClient=Client
+        call={"id":"t1","summary":"s","context":"ctx","question":"q?","agent_name":"coding agent","phone_number":"+919999999999"}
+        try:
+            asyncio.run(sarvam.place_sarvam_call(call,"Tabish")); assert False
+        except RuntimeError as e:
+            assert "422" in str(e) and "bad url" in str(e)
+        vars_=seen["payload"]["app_config"]["agent_variables"]
+        assert set(vars_)=={"user_name","agent_name","summary","question"} and "ctx" in vars_["summary"]
+        assert seen["payload"]["webhook_config"]["url"]=="https://ghanti.pi4labs.xyz/webhook/sarvam"
+        config.PUBLIC_BASE_URL="http://localhost:8000"
+        assert sarvam._sarvam_is_configured() is False  # localhost webhook = 422, dry-run instead
+    finally:
+        for k,v in old.items(): setattr(config,k,v)
