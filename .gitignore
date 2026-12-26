@@ -4,3 +4,6 @@ node_modules/
 !.env.example
 *.log
 ghanti-hook
+__pycache__/
+*.db
+ghanti-backend/data/

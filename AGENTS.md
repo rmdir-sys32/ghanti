@@ -23,7 +23,8 @@ Instructions from Alien/Tabish for every agent working in this repo. Follow stri
 - Push/deploy ONLY when Alien explicitly says push/deploy. Local first, Alien reviews, then push.
 - When told to push: proper commit name + proper description.
 - Cheapest/free route always. Say the cost before spending credits or money.
-- Demo call limit: 7 total. Do not waste real calls; use sample/hardcoded transcript unless Alien says real call.
+- Demo call limit: 7 actual Sarvam calls only (sample/simulate/dry-run do not count). Do not waste real calls; use sample/hardcoded transcript unless Alien says real call.
+- No event/conditions: coding agent calls only when owner explicitly asked; a call request always rings (demo limit is the only blocker).
 - Do not post publicly or reveal the idea without Alien's explicit go for that post.
 - Public name: Tabish (@tabishcodes), not Alien.
 - No video generation unless Alien explicitly asks.
@@ -40,10 +41,12 @@ Instructions from Alien/Tabish for every agent working in this repo. Follow stri
 ## How to write code here
 - Keep it simple. Bare minimum that works is fine. Smallest working change; no over-engineering.
 - Backend is the important core. UI is a small demo/dashboard.
-- Backend: FastAPI, simple MVC. SQLite, not Postgres.
-  - `ghanti-backend/app.py` — routes only.
-  - `ghanti-backend/models/store.py` — SQLite storage (`data/ghanti.db`).
-  - `ghanti-backend/controllers/` — call/settings logic.
+- Backend: FastAPI, Django-style feature folders. SQLite, not Postgres.
+  - `ghanti-backend/app.py` — app wiring only.
+  - `ghanti-backend/calls/` — call routes, logic, Sarvam, ask loop.
+  - `ghanti-backend/auth/` — signup/login logic + routes.
+  - `ghanti-backend/admin/` — hidden admin routes.
+  - `ghanti-backend/db.py` — SQLite storage. DB swap: `GHANTI_ENV=dev|prod` in `ghanti-backend/.env` + restart (`data/ghanti-dev.db` / `data/ghanti-prod.db`, same schema; `/health` shows env+db).
   - Views = `ghanti-ui/` HTML.
 - MCP is written in Python (`call_me`, `get_call_result`).
 - Frontend: plain HTML/CSS/JS only for landing, login, dashboard. No Next.js, no React, no shadcn for the hackathon.

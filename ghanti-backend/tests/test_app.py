@@ -38,13 +38,147 @@ def test_simulate_text_conversation_tool_call():
     d=r.json(); assert d["ok"] and d["user_response"]=="Yes deploy it"
     assert d["tool_calls"][0]["tool"]=="ask_coding_agent" and d["tool_calls"][0]["answer"]=="FastAPI routes"
     assert c.get("/api/calls/"+d["call_id"]).json()["status"]=="completed"
-def test_emergency_always_calls():
-    c.post("/api/conditions",json={"trigger":"finished","quiet_hours":"00:00-23:59","cooldown_minutes":60})
-    d=c.post("/api/simulate",json={"summary":"Heart rate high","question":"Call family?","event":"emergency","conversation":"You: Yes call them"}).json()
-    assert d["ok"] and d["user_response"]=="Yes call them"
-    c.post("/api/conditions",json={"trigger":"any","quiet_hours":"","cooldown_minutes":0})
+def test_call_always_rings_no_conditions():
+    # No event, no conditions endpoint: a call request always goes through.
+    assert c.get("/api/conditions").status_code==404
+    d=c.post("/api/simulate",json={"summary":"Done","question":"Deploy?","conversation":"You: Yes deploy it"}).json()
+    assert d["ok"] and d["user_response"]=="Yes deploy it"
 def test_dashboard_hides_admin_and_has_logout():
     html=c.get("/ui/dashboard.html").text
+    js=c.get("/ui/dashboard.js").text
     assert "admin" not in html.lower() and "console" not in html.lower()
-    assert 'id="logout">Logout' in html and "removeItem" in html
+    assert 'id="logout">Logout' in html and "removeItem" in js
     assert c.get("/ui/console.html").status_code==200
+def test_demo_limit_counts_actual_calls_only():
+    before=c.get("/api/settings").json()["calls_used"]
+    c.post("/api/sample-call")
+    c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"})
+    assert c.get("/api/settings").json()["calls_used"]==before
+def test_dev_prod_database_swap_same_schema():
+    import importlib, os, sqlite3
+    import config, db
+    assert c.get("/health").json()["env"] in ("dev","prod")
+    paths={}
+    for env in ("dev","prod"):
+        os.environ["GHANTI_ENV"]=env; os.environ.pop("GHANTI_DB_PATH",None)
+        importlib.reload(config); paths[env]=config.DATABASE_PATH
+        assert paths[env].name==f"ghanti-{env}.db"
+    assert paths["dev"]!=paths["prod"]
+    schemas=[]
+    for path in paths.values():
+        conn=sqlite3.connect(path); db._open_database.__globals__["DATABASE_PATH"]=path
+        # create schema in this file via a fresh connection using db DDL path
+        conn.close()
+    # both files get identical tables when opened through db module
+    for env,path in paths.items():
+        os.environ["GHANTI_ENV"]=env; importlib.reload(config); importlib.reload(db)
+        names={t["name"] for t in db.tables()}; schemas.append(names)
+    assert schemas[0]==schemas[1]>={"calls","users","waitlist","kv"}
+    os.environ["GHANTI_ENV"]="dev"; importlib.reload(config); importlib.reload(db)
+def test_dotenv_file_is_loaded():
+    # GHANTI_ENV in ghanti-backend/.env must actually take effect:
+    # config._load_dotenv_file reads KEY=value lines, real env wins.
+    import config
+    assert hasattr(config,"_load_dotenv_file")
+    example=(config.ROOT/".env.example").read_text()
+    assert "GHANTI_ENV=dev" in example
+def test_simulate_trace_saved_in_db_and_retrieved():
+    d=c.post("/api/simulate",json={"summary":"Login done","question":"Deploy now?","conversation":"You: What is in app.py?\nYou: Yes deploy it","coding_agent_answer":"FastAPI routes"}).json()
+    steps=[t["step"] for t in d["trace"]]
+    assert steps==["trigger_received","voice_agent","call_record","tool_call","pending_question","tool_result","user_response","done"], steps
+    assert all(t["created_at"] and t["detail"] for t in d["trace"])
+    # Same trace later, from DB record (dashboard View), and in list
+    saved=c.get("/api/calls/"+d["call_id"]).json()
+    assert saved["trace"]==d["trace"]
+    listed=[x for x in c.get("/api/calls").json() if x["id"]==d["call_id"]][0]
+    assert listed["trace"]==d["trace"]
+    import db
+    assert db.load_trace(d["call_id"])==d["trace"]
+def test_real_call_path_trace_with_mocked_sarvam(monkeypatch=None):
+    # Mock Sarvam outbound: no real call, but real backend steps traced.
+    import asyncio
+    from calls import logic
+    async def fake_place(call, owner_name):
+        return {"attempt_id":"attempt-test-1"}
+    original=logic.place_sarvam_call; logic.place_sarvam_call=fake_place
+    try:
+        before=c.get("/api/settings").json()["calls_used"]
+        d=c.post("/api/calls",json={"summary":"mocked real path","question":"ok?","source":"ui"}).json()
+        steps=[t["step"] for t in d["trace"]]
+        assert steps==["trigger_received","demo_limit_checked","call_record_saved","sarvam_outbound_request","sarvam_outbound_response","call_record_updated"], steps
+        assert "attempt-test-1" in d["trace"][4]["detail"]
+        assert "+919999999999" not in " ".join(t["detail"] for t in d["trace"])  # phone masked
+        # Actual placed call counts (+1); sample/simulate after it do not
+        assert c.get("/api/settings").json()["calls_used"]==before+1
+        c.post("/api/sample-call")
+        c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"})
+        assert c.get("/api/settings").json()["calls_used"]==before+1
+        # Webhook trace appended to same DB trace
+        c.post("/webhook/sarvam",json={"attempt_id":"attempt-test-1","status":"completed","duration":"30","final_agent_variables":{"user_response":"Yes"},"interaction_transcript":[{"role":"user","en_text":"Yes"}]})
+        saved=c.get("/api/calls/"+d["id"]).json()
+        assert [t["step"] for t in saved["trace"]][-2:]==["webhook_received","transcript_saved"]
+        assert saved["user_response"]=="Yes"
+    finally:
+        logic.place_sarvam_call=original
+def test_dashboard_shows_saved_trace():
+    # Single source: dashboard.js only, no inline duplicate script in html
+    html=c.get("/ui/dashboard.html").text
+    js=c.get("/ui/dashboard.js").text
+    assert html.count("<script")==1 and "Trace" in js and "Saved in DB" in js and "c.trace" in js
+def test_sample_and_simulate_report_saved_db():
+    # User must see which DB file got the row (dev vs prod confusion)
+    health=c.get("/health").json()
+    sample=c.post("/api/sample-call").json()
+    assert sample["env"]==health["env"] and sample["db"]==health["db"]
+    assert c.get("/api/calls/"+sample["id"]).status_code==200
+    sim=c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"}).json()
+    assert sim["env"]==health["env"] and sim["db"]==health["db"]
+    assert c.get("/api/calls/"+sim["call_id"]).json()["trace"]
+    console=c.get("/ui/console.html").text
+    assert "auto-refresh" in console and "refreshTables" in console
+def test_no_second_call_or_test_while_one_running():
+    # While a call/test is running, sample/simulate/call all get 409.
+    import time, db
+    from calls.logic import load_calls, save_call
+    active={"id":"active-test-1","created_at":int(time.time()),"status":"calling","summary":"running","question":"ok?","agent_name":"coding agent","source":"ui","context":"","phone_number":"","attempt_id":"a1","user_response":"","transcript":[],"error":"","duration":""}
+    save_call(active)
+    try:
+        for path,body in [("/api/sample-call",None),("/api/simulate",{"summary":"x","question":"y?","conversation":"You: yes"}),("/api/calls",{"summary":"x","question":"y?"})]:
+            r=c.post(path,json=body) if body else c.post(path)
+            assert r.status_code==409 and "already running" in r.json()["detail"], (path,r.status_code,r.text)
+        # Stale stuck call (older than timeout) must not block forever
+        active["created_at"]=int(time.time())-10000; save_call(active)
+        assert c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"}).status_code==200
+    finally:
+        active["status"]="completed"; save_call(active)
+    html=c.get("/ui/dashboard.html").text; js=c.get("/ui/dashboard.js").text
+    assert 'id="callBtn"' in html and 'id="simBtn"' in html and "Running..." in js and "syncRunButtons" in js
+
+def test_no_jerry_rigs_left_in_touched_flow():
+    import db, sqlite3
+    conn=sqlite3.connect(db.DATABASE_PATH)
+    cols=[r[1] for r in conn.execute("PRAGMA table_info(calls)")]
+    tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    conn.close()
+    assert "event" not in cols and "pending_questions" in tables
+    assert not hasattr(db,"save_calls")
+    # Per-call pending: answering one call does not answer the other
+    db.set_pending_question("call-a","What in a.py?"); db.set_pending_question("call-b","What in b.py?")
+    db.answer_pending_question("answer for b","call-b")
+    assert db.get_pending_question("call-a")["answer"]==""
+    assert db.get_pending_question("call-b")["answer"]=="answer for b"
+    # No silent truncation: long summary stored in full
+    long_summary="x"*1500
+    d=c.post("/api/simulate",json={"summary":long_summary,"question":"y?","conversation":"You: yes"}).json()
+    assert c.get("/api/calls/"+d["call_id"]).json()["summary"]==long_summary
+    assert len(d["call_id"])==32  # full uuid hex, not shortened
+def test_remote_mcp_tools_list():
+    # Remote MCP over streamable HTTP: initialize + tools/list, no clone.
+    headers={"Accept":"application/json, text/event-stream"}
+    with TestClient(app.app) as client:
+        r=client.post("/mcp/",json={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}},headers=headers)
+        assert r.status_code==200 and "ghanti" in r.text
+        r=client.post("/mcp/",json={"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}},headers=headers)
+        assert r.status_code==200
+        for tool in ("call_me","wait_for_result","answer_question"):
+            assert tool in r.text

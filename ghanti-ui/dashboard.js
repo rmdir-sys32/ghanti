@@ -1,3 +1,5 @@
+// Ghanti dashboard: single source for all dashboard behaviour.
+// Sections are separate pages via hash routing; only one shows at a time.
 if(!localStorage.ghanti_token)location.replace('login.html')
 const $=id=>document.getElementById(id)
 const icon=name=>'<svg aria-hidden="true"><use href="dashboard-icons.svg#'+name+'"/></svg>'
@@ -28,70 +30,95 @@ document.querySelectorAll('.integration').forEach((box,i)=>{
 let page,calls=null,settings={},sample=false,error=false
 function route(){
  page=location.hash.slice(1)
- if(!['settings','conditions','test','calls','connect','conversations'].includes(page))page='calls'
- for(const id of ['settings','conditions','test','calls','connect','callsList']){
+ if(!['settings','test','calls','connect','conversations'].includes(page))page='calls'
+ for(const id of ['settings','test','calls','connect','callsList']){
  $(id).hidden=!(id===page||id==='connect'&&page==='calls'||id==='callsList'&&['calls','conversations'].includes(page))
  }
  document.querySelectorAll('nav a').forEach(a=>{
  if(a.hash==='#'+page)a.setAttribute('aria-current','page')
  else a.removeAttribute('aria-current')
  })
- document.querySelector('h1').textContent=({calls:'Your agent can reach you',test:'Test call',settings:'Settings',connect:'Connect',conditions:'Conditions',conversations:'Conversations'})[page]
+ document.querySelector('h1').textContent=({calls:'Your agent can reach you',test:'Test call',settings:'Settings',connect:'Connect',conversations:'Conversations'})[page]
  document.querySelector('.intro').hidden=page!=='calls'
  if(mobile.matches)collapse(true)
  $('feedback').textContent=''
+ if(page==='calls'){$('connect').hidden=true;document.querySelector('h1').textContent='Call log'}
  render()
  window.scrollTo(0,0)
 }
 window.onhashchange=route
-function render(){
- const list=$('callsList'),latest=calls?.[0]
- $('state').textContent=latest?'Latest call · '+latest.status.replaceAll('_',' '):'Test call'
- $('subject').textContent=latest?.summary||'Try your first Ghanti call'
- $('destination').textContent=latest?.question|| (settings.owner_phone_set?'Calling number · '+settings.owner_phone_masked:'Save your phone number in Settings to get started.')
- const rows=page==='conversations'?[...(calls||[])]:calls?.slice(0,4)||[]
- if(sample&&page==='conversations')rows.unshift({id:'sample',summary:'Sample transcript',status:'Example',user_response:'Assistant: Hi Tabish, MVP working. Deploy now?\nYou: Yes, deploy it.\nAssistant: Got it.'})
-
- const open=new Set([...list.querySelectorAll('tr.detail:not([hidden])')].map(d=>d.dataset.id))
+let viewing=null
+function renderChat(c,list){
  list.replaceChildren()
- const head=document.createElement('div')
- head.className='log-head'
- head.textContent='What each call includes'
- const count=document.createElement('span')
- count.textContent=rows.length+' '+(rows.length===1?'call':'calls')
- head.append(count)
- list.append(head)
- if(!rows.length){
- const p=document.createElement('p');p.className='empty'
- p.textContent=error?'Call history unavailable. Reconnecting…':calls?'No calls yet. Your call history will appear here.':'Loading…'
- list.append(p);return
+ const head=document.createElement('div');head.className='log-head'
+ head.innerHTML='<button class="secondary view" type="button">‹ Back to calls</button><span></span>'
+ head.querySelector('button').onclick=()=>{viewing=null;render()}
+ head.lastChild.textContent=[(c.status||'').replaceAll('_',' '),c.created_at&&new Date(c.created_at*1000).toLocaleString()].filter(Boolean).join(' · ')
+ const title=document.createElement('div');title.className='chat-title'
+ title.innerHTML='<b></b><small></small>'
+ title.querySelector('b').textContent=c.summary||c.agent_name||'Ghanti call'
+ title.querySelector('small').textContent=c.question||''
+ const chat=document.createElement('div');chat.className='chat'
+ let msgs=(Array.isArray(c.transcript)?c.transcript:[]).map(t=>({role:t.role||'agent',text:t.en_text||t.text||''})).filter(m=>m.text)
+ if(!msgs.length&&c.user_response&&/^(Assistant|Agent|You|User):/m.test(c.user_response))msgs=c.user_response.split('\n').map(line=>{const m=line.match(/^(Assistant|Agent|You|User):\s*(.*)$/);return m?{role:m[1],text:m[2]}:{role:'agent',text:line}}).filter(m=>m.text)
+ if(!msgs.length){
+  if(c.summary||c.question)msgs.push({role:'agent',text:[c.summary,c.question].filter(Boolean).join(' ')})
+  if(c.user_response)msgs.push({role:'user',text:c.user_response})
  }
+ if(!msgs.length){const p=document.createElement('p');p.className='empty';p.textContent='No transcript yet.';chat.append(p)}
+ for(const m of msgs){
+  const user=/user|you|human/i.test(m.role)
+  const row=document.createElement('div');row.className='msg '+(user?'user':'agent')
+  row.innerHTML='<small></small><div class="bubble"></div>'
+  row.querySelector('small').textContent=user?'You':'Agent'
+  row.querySelector('.bubble').textContent=m.text
+  chat.append(row)
+ }
+ list.append(head,title,chat)
+ // Trace: real steps saved in DB (call_traces), same format as text test.
+ const traceHead=document.createElement('div');traceHead.className='chat-title'
+ traceHead.innerHTML='<b>Trace</b><small>Saved in DB, in order</small>'
+ const traceBox=document.createElement('pre');traceBox.className='muted';traceBox.style.whiteSpace='pre-wrap'
+ const steps=Array.isArray(c.trace)?c.trace:[]
+ traceBox.textContent=steps.length?steps.map(t=>{const when=t.created_at?new Date(t.created_at*1000).toLocaleTimeString()+' ':'';return when+'['+t.step+'] '+t.detail}).join('\n'):'No trace saved for this call yet.'
+ list.append(traceHead,traceBox)
+}
+function render(){
+ const list=$('callsList'),rows=[...(calls||[])]
+ if(sample&&page==='conversations')rows.unshift({id:'sample',summary:'Sample transcript',status:'Example',user_response:'Assistant: Hi Tabish, MVP working. Deploy now?\nYou: Yes, deploy it.\nAssistant: Got it.'})
+ if(viewing&&calls){const current=rows.find(c=>String(c.id)===String(viewing));if(current){renderChat(current,list);return}viewing=null}
+ list.replaceChildren()
+ const head=document.createElement('div');head.className='log-head'
+ head.innerHTML='<span>What each call includes</span><span class="log-actions"><span class="log-count"></span><a class="primary" href="#test">Make a call</a></span>'
+ head.querySelector('.log-count').textContent=calls?rows.length+(rows.length===1?' call':' calls'):'Loading'
  const table=document.createElement('table')
- table.innerHTML='<thead><tr>'+['Call','Question','Status','Time','Your reply','Conversation'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody></tbody>'
- const body=table.tBodies[0]
- for(const c of rows){
- const tr=document.createElement('tr')
- const labels=['Call','Question','Status','Time','Your reply','Conversation']
- const values=[c.summary||c.agent_name,c.question||'—',String(c.status||'unknown').replace(/[\u2713\u2714\u2705\uFE0F]/g,'').trim().replaceAll('_',' '),c.created_at?new Date(c.created_at*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'—',c.user_response||'—','']
- values.forEach((v,i)=>{
- const td=document.createElement('td');td.dataset.label=labels[i]
- if(i===2){const badge=document.createElement('span');badge.className='status-badge '+(/fail|error/i.test(v)?'failed':/calling|pending/i.test(v)?'pending':/complete|success/i.test(v)?'default':'outline');badge.textContent=v;td.append(badge)}
- else if(i===5){
- const btn=document.createElement('button');btn.className='secondary view';btn.textContent='View'
- btn.setAttribute('aria-expanded',String(open.has(String(c.id))))
- btn.onclick=()=>{detail.hidden=!detail.hidden;btn.setAttribute('aria-expanded',String(!detail.hidden));btn.textContent=detail.hidden?'View':'Close'}
- td.append(btn)
- }else{td.textContent=v||'—';if(i===0)td.className='call-title'}
- tr.append(td)
- })
- const detail=document.createElement('tr');detail.className='detail';detail.dataset.id=c.id;detail.hidden=!open.has(String(c.id))
- const td=document.createElement('td');td.colSpan=6
- const p=document.createElement('p')
- p.textContent=(Array.isArray(c.transcript)?c.transcript.map(t=>t.role+': '+(t.en_text||t.text||'')).join('\n'):'')||c.user_response||'No transcript yet'
- td.append(p);detail.append(td);body.append(tr,detail)
+ table.innerHTML='<thead><tr><th>Call</th><th>Question</th><th>Status</th><th>Time</th><th>Your reply</th><th>Conversation</th></tr></thead>'
+ const body=document.createElement('tbody');table.append(body);list.append(head,table)
+ if(!rows.length){
+  if(!calls&&!error){for(let i=0;i<4;i++){const tr=document.createElement('tr');tr.className='skeleton';tr.innerHTML='<td><span></span></td>'.repeat(6);body.append(tr)}return}
+  const tr=document.createElement('tr'),td=document.createElement('td')
+  td.colSpan=6;td.className='empty'
+  td.textContent=error?'Call history unavailable. Reconnecting…':'No calls yet. Your call history will appear here.'
+  tr.append(td);body.append(tr);return
  }
- list.append(table)
+ for(const c of rows){
+  const status=(c.status||'').replaceAll('_',' ')
+  const tr=document.createElement('tr')
+  tr.innerHTML='<td><b></b><small></small></td><td></td><td><span class="status-badge"></span></td><td></td><td></td><td><button class="secondary view" type="button">View</button></td>'
+  tr.querySelector('b').textContent=c.summary||c.agent_name||'Ghanti call'
+  tr.querySelector('small').textContent=[c.agent_name,c.source].filter(Boolean).join(' · ')
+  tr.children[1].textContent=c.question||'—'
+  const badge=tr.querySelector('.status-badge');badge.textContent=status||'—';badge.classList.add(/fail|error/i.test(status)?'failed':/calling|pending/i.test(status)?'pending':/complete|success/i.test(status)?'default':'outline')
+  tr.children[3].textContent=c.created_at?new Date(c.created_at*1000).toLocaleString():'—'
+  tr.children[4].textContent=c.user_response||'—'
+  const btn=tr.querySelector('.view')
+  btn.onclick=async()=>{viewing=c.id;try{const r=await fetch('/api/calls/'+encodeURIComponent(c.id));if(r.ok){const fresh=await r.json();const i=calls.findIndex(x=>String(x.id)===String(c.id));if(i>=0)calls[i]=fresh}}catch(e){}render()}
 
+
+
+
+  body.append(tr)
+ }
 }
 async function api(path,data){
  const r=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
@@ -122,14 +149,29 @@ async function send(id,path,data){
  finally{btn.disabled=false}
 }
 function saveOwner(){send('settings','settings',{owner_name:$('name').value,owner_phone_number:$('phone').value})}
-function testCall(){send('test','calls',{summary:$('summary').value,question:$('question').value,agent_name:'coding agent',source:'ui'})}
-async function hardcoded(){try{await api('sample-call',{});await load();location.hash='conversations'}catch(e){feedback.textContent=e.message}}
-function saveConditions(){
- localStorage.ghantiCondition=$('cond').value
- localStorage.ghantiQuiet=$('quiet').value
- $('saved').textContent='Saved in this browser only. These preferences do not control live calls.'
+// One call/test at a time: disable Call me / Sample / Run text test while
+// any is running locally, or while the call list shows a recent
+// calling/pending/simulated record (real call still in progress).
+// Backend also rejects duplicates with 409; this is the visible half.
+let localBusy=false
+const runButtons=[['callBtn','Call me'],['sampleBtn','Use sample transcript'],['simBtn','Run text test']]
+function activeCallRunning(){
+ const now=Date.now()/1000
+ return (calls||[]).some(c=>{const t={calling:300,pending:300,simulated:90}[c.status];return t&&now-(c.created_at||0)<t})
 }
-$('cond').value=localStorage.ghantiCondition||'finished'
-$('quiet').value=localStorage.ghantiQuiet||''
-route();load();setInterval(load,5000)
-
+function syncRunButtons(){
+ const busy=localBusy||activeCallRunning()
+ for(const [id,label] of runButtons){const b=$(id);if(!b)continue;b.disabled=busy;b.textContent=busy?'Running...':label}
+}
+async function withBusy(fn){
+ if(localBusy||activeCallRunning()){syncRunButtons();return}
+ localBusy=true;syncRunButtons()
+ try{await fn()}finally{localBusy=false;syncRunButtons()}
+}
+function testCall(){withBusy(async()=>{await send('test','calls',{summary:$('summary').value,question:$('question').value,context:$('context').value,agent_name:'coding agent',source:'ui'});syncRunButtons();await load();syncRunButtons()})}
+fetch('/health').then(r=>r.json()).then(d=>{$('envBadge').textContent='Database: '+d.env+' ('+d.db+')'}).catch(()=>{})
+document.getElementById('logout').onclick=()=>localStorage.removeItem('ghanti_token')
+fetch('/api/me',{headers:{Authorization:'Bearer '+(localStorage.ghanti_token||'')}}).then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.link)return;const a=document.createElement('a');a.href=d.link.href;a.textContent=d.link.label;document.getElementById('navigation').insertBefore(a,document.getElementById('logout'))}).catch(()=>{})
+async function hardcoded(){await withBusy(async()=>{try{const d=await api('sample-call',{});$('feedback').textContent='Sample saved in DB: '+(d.env||'')+' ('+(d.db||'')+') call_id='+d.id;await load();location.hash='calls'}catch(e){$('feedback').textContent=e.message}}) }
+async function simulate(){await withBusy(async()=>{$('simOut').textContent='Running...';try{const r=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:$('summary').value||'Login and dashboard done',question:$('question').value||'Deploy now?',context:$('context').value,conversation:$('simText').value,coding_agent_answer:$('simAnswer').value,wait_seconds:$('simAnswer').value?0:20})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Text test failed');let saved=d;try{const r2=await fetch('/api/calls/'+encodeURIComponent(d.call_id));if(r2.ok)saved=await r2.json()}catch(e){}$('simOut').textContent=((saved.trace||d.trace)||[]).map(t=>{const when=t.created_at?new Date(t.created_at*1000).toLocaleTimeString()+' ':'';return when+'['+t.step+'] '+t.detail}).join('\n')+'\n\nSaved in DB: '+(d.env||'')+' ('+(d.db||'')+') call_id='+d.call_id+'. See it later: Calls -> View -> Trace.' +'\n\nTool calls: '+JSON.stringify(d.tool_calls)+'\nYour reply to coding agent: '+(d.user_response||'(none)');await load()}catch(e){$('simOut').textContent='Failed: '+e.message}}) }
+route();load().then(syncRunButtons);setInterval(async()=>{await load();syncRunButtons()},5000)

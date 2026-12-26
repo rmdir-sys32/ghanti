@@ -6,7 +6,6 @@
 <nav id="navigation">
 <a href="#calls" data-icon="Phone">Calls</a>
 <a href="#conversations" data-icon="MessageSquareText">Conversations</a>
-<a href="#conditions" data-icon="SlidersHorizontal">Conditions</a>
 <a href="#connect" data-icon="Link2">Connect</a>
 <a href="#settings" data-icon="Settings">Settings</a>
 <a href="login.html" id="logout">Logout</a></nav>
@@ -29,94 +28,11 @@
 <label>Name<input id="name" placeholder="Name"></label><label>Phone number<input id="phone" placeholder="+91XXXXXXXXXX"></label>
 <div class="actions"><button onclick="saveOwner()">Save owner</button></div><p id="ownerStatus" class="muted"></p></section>
 <section class="card" id="test"><h2>Test call</h2>
-<label>Summary<input id="summary" placeholder="Summary"></label><label>Question<input id="question" placeholder="Question"></label><label>Event <select id="event"><option>finished</option><option>stuck</option><option>in doubt</option><option>emergency</option></select></label><label>Context (file snippet) <input id="context" placeholder="Optional, for follow-up questions"></label>
-<div class="actions"><button onclick="testCall()">Call me</button><button class="secondary" onclick="hardcoded()">Use sample transcript</button></div><p id="limit" class="muted"></p><h3>Text test (no call)</h3><label>Conversation, one line each: You: ... / Assistant: ...<textarea id="simText" rows="4" style="width:100%">You: What is written in app.py?
-You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank = wait for real coding agent)<input id="simAnswer" placeholder="app.py has the FastAPI routes"></label><div class="actions"><button class="secondary" onclick="simulate()">Run text test</button></div><pre id="simOut" class="muted" style="white-space:pre-wrap"></pre></section>
-<section class="card" id="conditions"><h2>Conditions</h2>
-<label>Call me when <select id="cond"><option>finished</option><option>stuck</option><option>in doubt</option><option>emergency</option><option>any</option></select></label>
-<label>Quiet hours <input id="quiet" placeholder="23:00-07:00"></label><label>Cooldown (minutes) <input id="cooldown" type="number" min="0" max="1440" placeholder="0"></label>
-<button onclick="saveConditions()">Save conditions</button><p id="saved">Saved in backend. Emergency bypasses quiet hours.</p></section>
+<label>Summary<input id="summary" placeholder="Summary"></label><label>Question<input id="question" placeholder="Question"></label><label>Context (file snippet) <input id="context" placeholder="Optional, for follow-up questions"></label>
+<div class="actions"><button id="callBtn" onclick="testCall()">Call me</button><button id="sampleBtn" class="secondary" onclick="hardcoded()">Use sample transcript</button></div><p id="limit" class="muted"></p><p id="envBadge" class="muted"></p><h3>Text test (no call)</h3><label>Conversation, one line each: You: ... / Assistant: ...<textarea id="simText" rows="4" style="width:100%">You: What is written in app.py?
+You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank = wait for real coding agent)<input id="simAnswer" placeholder="app.py has the FastAPI routes"></label><div class="actions"><button id="simBtn" class="secondary" onclick="simulate()">Run text test</button></div><pre id="simOut" class="muted" style="white-space:pre-wrap"></pre></section>
 <p id="feedback" role="status"></p>
 </main></div><script src="dashboard.js"></script>
-<script>
-// Call log table. Lives here because this PC blocks Muse editing .js files;
-// move render() into dashboard.js when editing it locally, then delete this block.
-const baseRoute=route
-let viewing=null
-function fixCallsPage(){if(page==='calls'){$('connect').hidden=true;document.querySelector('h1').textContent='Call log'}}
-function renderChat(c,list){
- list.replaceChildren()
- const head=document.createElement('div');head.className='log-head'
- head.innerHTML='<button class="secondary view" type="button">‹ Back to calls</button><span></span>'
- head.querySelector('button').onclick=()=>{viewing=null;render()}
- head.lastChild.textContent=[(c.status||'').replaceAll('_',' '),c.created_at&&new Date(c.created_at*1000).toLocaleString()].filter(Boolean).join(' · ')
- const title=document.createElement('div');title.className='chat-title'
- title.innerHTML='<b></b><small></small>'
- title.querySelector('b').textContent=c.summary||c.agent_name||'Ghanti call'
- title.querySelector('small').textContent=c.question||''
- const chat=document.createElement('div');chat.className='chat'
- let msgs=(Array.isArray(c.transcript)?c.transcript:[]).map(t=>({role:t.role||'agent',text:t.en_text||t.text||''})).filter(m=>m.text)
- if(!msgs.length&&c.user_response&&/^(Assistant|Agent|You|User):/m.test(c.user_response))msgs=c.user_response.split('\n').map(line=>{const m=line.match(/^(Assistant|Agent|You|User):\s*(.*)$/);return m?{role:m[1],text:m[2]}:{role:'agent',text:line}}).filter(m=>m.text)
- if(!msgs.length){
-  if(c.summary||c.question)msgs.push({role:'agent',text:[c.summary,c.question].filter(Boolean).join(' ')})
-  if(c.user_response)msgs.push({role:'user',text:c.user_response})
- }
- if(!msgs.length){const p=document.createElement('p');p.className='empty';p.textContent='No transcript yet.';chat.append(p)}
- for(const m of msgs){
-  const user=/user|you|human/i.test(m.role)
-  const row=document.createElement('div');row.className='msg '+(user?'user':'agent')
-  row.innerHTML='<small></small><div class="bubble"></div>'
-  row.querySelector('small').textContent=user?'You':'Agent'
-  row.querySelector('.bubble').textContent=m.text
-  chat.append(row)
- }
- list.append(head,title,chat)
-}
-function render(){
- const list=$('callsList'),rows=[...(calls||[])]
- if(sample&&page==='conversations')rows.unshift({id:'sample',summary:'Sample transcript',status:'Example',user_response:'Assistant: Hi Tabish, MVP working. Deploy now?\nYou: Yes, deploy it.\nAssistant: Got it.'})
- if(viewing&&calls){const current=rows.find(c=>String(c.id)===String(viewing));if(current){renderChat(current,list);return}viewing=null}
- list.replaceChildren()
- const head=document.createElement('div');head.className='log-head'
- head.innerHTML='<span>What each call includes</span><span class="log-actions"><span class="log-count"></span><a class="primary" href="#test">Make a call</a></span>'
- head.querySelector('.log-count').textContent=calls?rows.length+(rows.length===1?' call':' calls'):'Loading'
- const table=document.createElement('table')
- table.innerHTML='<thead><tr><th>Call</th><th>Question</th><th>Status</th><th>Time</th><th>Your reply</th><th>Conversation</th></tr></thead>'
- const body=document.createElement('tbody');table.append(body);list.append(head,table)
- if(!rows.length){
-  if(!calls&&!error){for(let i=0;i<4;i++){const tr=document.createElement('tr');tr.className='skeleton';tr.innerHTML='<td><span></span></td>'.repeat(6);body.append(tr)}return}
-  const tr=document.createElement('tr'),td=document.createElement('td')
-  td.colSpan=6;td.className='empty'
-  td.textContent=error?'Call history unavailable. Reconnecting…':'No calls yet. Your call history will appear here.'
-  tr.append(td);body.append(tr);return
- }
- for(const c of rows){
-  const status=(c.status||'').replaceAll('_',' ')
-  const tr=document.createElement('tr')
-  tr.innerHTML='<td><b></b><small></small></td><td></td><td><span class="status-badge"></span></td><td></td><td></td><td><button class="secondary view" type="button">View</button></td>'
-  tr.querySelector('b').textContent=c.summary||c.agent_name||'Ghanti call'
-  tr.querySelector('small').textContent=[c.agent_name,c.source].filter(Boolean).join(' · ')
-  tr.children[1].textContent=c.question||'—'
-  const badge=tr.querySelector('.status-badge');badge.textContent=status||'—';badge.classList.add(/fail|error/i.test(status)?'failed':/calling|pending/i.test(status)?'pending':/complete|success/i.test(status)?'default':'outline')
-  tr.children[3].textContent=c.created_at?new Date(c.created_at*1000).toLocaleString():'—'
-  tr.children[4].textContent=c.user_response||'—'
-  const btn=tr.querySelector('.view')
-  btn.onclick=()=>{viewing=c.id;render()}
-
-
-
-
-  body.append(tr)
- }
-}
-window.onhashchange=()=>{baseRoute();fixCallsPage()}
-async function saveConditions(){try{await api('conditions',{trigger:$('cond').value,quiet_hours:$('quiet').value.trim(),cooldown_minutes:Number($('cooldown').value||0)});$('saved').textContent='Saved in backend. Emergency bypasses quiet hours.'}catch(e){$('feedback').textContent=e.message}}
-function testCall(){send('test','calls',{summary:$('summary').value,question:$('question').value,context:$('context').value,agent_name:'coding agent',source:'ui',event:$('event').value})}
-async function loadConditions(){try{const c=await api('conditions');$('cond').value=c.trigger;$('quiet').value=c.quiet_hours;$('cooldown').value=c.cooldown_minutes}catch{}}
-fixCallsPage();render();load();loadConditions();setInterval(load,5000)
-document.getElementById('logout').onclick=()=>localStorage.removeItem('ghanti_token')
-fetch('/api/me',{headers:{Authorization:'Bearer '+(localStorage.ghanti_token||'')}}).then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.link)return;const a=document.createElement('a');a.href=d.link.href;a.textContent=d.link.label;document.getElementById('navigation').insertBefore(a,document.getElementById('logout'))}).catch(()=>{})
-async function simulate(){$('simOut').textContent='Running...';try{const r=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:$('summary').value||'Login and dashboard done',question:$('question').value||'Deploy now?',event:$('event').value,context:$('context').value,conversation:$('simText').value,coding_agent_answer:$('simAnswer').value,wait_seconds:$('simAnswer').value?0:20})});const d=await r.json();$('simOut').textContent=(d.trace||[]).map(t=>'['+t.step+'] '+t.detail).join('\n')+'\n\nTool calls: '+JSON.stringify(d.tool_calls)+'\nYour reply to coding agent: '+(d.user_response||'(none)');load()}catch(e){$('simOut').textContent='Failed: '+e.message}}
-</script></body></html>
+</body></html>
 
 

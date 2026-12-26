@@ -1,0 +1,83 @@
+"""Remote MCP server: coding agents connect over HTTP, no clone/install.
+
+Codex / Claude Code point at https://ghanti.pi4labs.xyz/mcp
+(streamable HTTP). Tools are the same as mcp/server.py (stdio), but
+call the backend logic directly in-process instead of over HTTP.
+Auth: if GHANTI_API_KEY is set, requests must send it as X-API-Key
+(or Authorization: Bearer <key>); checked in app.py middleware.
+"""
+
+import asyncio
+import time
+
+import config
+from calls import ask as ask_service
+from calls import logic as call_service
+from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
+from schemas import CallRequest
+
+# streamable_http_path="/" because app.py mounts this app at /mcp.
+mcp = FastMCP(
+    "ghanti",
+    streamable_http_path="/",
+    stateless_http=True,
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=["ghanti.pi4labs.xyz", "localhost:*", "127.0.0.1:*", "testserver"],
+        allowed_origins=["https://ghanti.pi4labs.xyz"],
+    ),
+)
+
+
+@mcp.tool()
+async def call_me(summary: str, question: str = "", context: str = "") -> dict:
+    """Call the owner on their phone with a spoken summary.
+
+    Use only when the owner explicitly asked you to call them, e.g.
+    "call me after you are done". The call always rings. Keep summary
+    under 3 sentences. Put file snippets/diffs/errors in context.
+    Returns a call_id. Then loop wait_for_result(call_id) until the
+    call ends: pending_question means the owner asked something
+    mid-call, answer it with answer_question, then wait again.
+    """
+    return await call_service.trigger_call(
+        CallRequest(summary=summary, question=question, context=context,
+                    source="mcp", agent_name="coding agent"),
+        config.GHANTI_API_KEY,
+    )
+
+
+@mcp.tool()
+def get_call_result(call_id: str) -> dict:
+    """Get status, spoken reply, and transcript of a Ghanti call."""
+    return call_service.get_call(call_id)
+
+
+@mcp.tool()
+async def wait_for_result(call_id: str, timeout_seconds: int = 20) -> dict:
+    """Wait for owner's mid-call question or call end (max 25s).
+
+    Returns early with pending_question, or final status +
+    user_response + transcript. If waiting=true, call it again.
+    """
+    deadline = time.time() + max(1, min(timeout_seconds, 25))
+    while True:
+        result = call_service.get_call(call_id)
+        if result.get("pending_question"):
+            return result
+        if result.get("status") in ("completed", "failed", "dry_run") or result.get("user_response"):
+            return result
+        if time.time() >= deadline:
+            return {**result, "waiting": True}
+        await asyncio.sleep(1)
+
+
+@mcp.tool()
+def answer_question(answer: str, call_id: str = "") -> dict:
+    """Answer owner's live mid-call question, spoken on same call.
+
+    Keep answer short and spoken-friendly.
+    """
+    return ask_service.answer_question(
+        {"answer": answer, "call_id": call_id}, config.GHANTI_API_KEY
+    )
