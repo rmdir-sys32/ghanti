@@ -275,17 +275,15 @@ def make_jwt(email):
 class AuthRequest(BaseModel):
     email: str
     password: str
-def _users(): return _calls.store.get("users", {})
+def _users(): return {}  # users now in proper users table, see store.get_user
 @app.post("/api/signup")
 def signup(req: AuthRequest):
-    users=_users()
-    if req.email in users: raise HTTPException(400,"already registered")
+    if _calls.store.get_user(req.email): raise HTTPException(400,"already registered")
     token=make_jwt(req.email)
-    users[req.email]={"hash":hashlib.sha256(req.password.encode()).hexdigest(),"token":token}
-    _calls.store.set("users",users); return {"token":token}
+    _calls.store.add_user(req.email, hashlib.sha256(req.password.encode()).hexdigest()); return {"token":token}
 @app.post("/api/login")
 def login(req: AuthRequest):
-    u=_users().get(req.email)
+    u=_calls.store.get_user(req.email)
     if not u or u["hash"]!=hashlib.sha256(req.password.encode()).hexdigest(): raise HTTPException(401,"wrong email or password")
     return {"token":make_jwt(req.email)}
 

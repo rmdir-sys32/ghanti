@@ -67,3 +67,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-26 03:44 IST: Permanent tests added for waitlist, admin visibility, hidden routes, logout.
 - 2026-12-26 03:51 IST: Day 2 major: voice testing via Sarvam Canvas test agent + Tests tab, cases in docs/voice-agent-tests.md, no own simulator.
 - 2026-12-26 03:53 IST: Text test mode /api/simulate: typed conversation, tool-call trace, coding agent via wait_for_result/answer_question, callback URL next.
+- 2026-12-26 15:30 IST: Proper SQLite tables for calls and users, old kv JSON auto-migrates, kv only for settings/conditions.

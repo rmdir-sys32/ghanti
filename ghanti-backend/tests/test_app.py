@@ -27,7 +27,7 @@ def test_me_link_only_for_admin():
 def test_data_tables_hidden_from_normal_users():
     admin=_token("second@test.com"); other=_token("other@test.com")
     tables=c.get("/api/data/tables",headers={"Authorization":"Bearer "+admin}).json()
-    assert {t["name"] for t in tables}>={"kv","waitlist"}
+    assert {t["name"] for t in tables}>={"kv","waitlist","calls","users"}
     rows=c.get("/api/data/tables/waitlist",headers={"Authorization":"Bearer "+admin}).json()["rows"]
     assert any(r["email"]=="wait@test.com" for r in rows)
     assert c.get("/api/data/tables",headers={"Authorization":"Bearer "+other}).status_code==404
