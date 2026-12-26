@@ -29,6 +29,8 @@ Read bottom for pending. Only Completed / Progress.
 
 - Neon Postgres live on VM (DATABASE_URL, migrated prod data, health neon-postgres)
 
+- Console loads database once on page load, no auto-refresh polling; refresh page to reload
+
 ## Progress (pending, in order)
 - DAY 2 MAJOR: voice agent testing without calls, use Sarvam Canvas test agent (Chat/Voice) + Tests tab simulated conversations + AI judge, cases in docs/voice-agent-tests.md. Do not build own simulator.
 - Waitlist: import all 6 Blob rows (duplicates kept) + form saves both SQLite and Blob, code ready local, deploy/push pending

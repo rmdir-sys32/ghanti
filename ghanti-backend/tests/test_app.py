@@ -135,7 +135,7 @@ def test_sample_and_simulate_report_saved_db():
     assert sim["env"]==health["env"] and sim["db"]==health["db"]
     assert c.get("/api/calls/"+sim["call_id"]).json()["trace"]
     console=c.get("/ui/console.html").text
-    assert "auto-refresh" in console and "refreshTables" in console
+    assert "setInterval" not in console and "refreshTables" in console
 def test_no_second_call_or_test_while_one_running():
     # While a call/test is running, sample/simulate/call all get 409.
     import time, db
