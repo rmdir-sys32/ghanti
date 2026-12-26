@@ -23,6 +23,7 @@ Read bottom for pending. Only Completed / Progress.
 - Permanent backend tests: tests/test_app.py, 18 passing
 - Latest backend+UI deployed to VM ghanti.pi4labs.xyz, GHANTI_ENV=prod, ask_coding_agent tool saved in Sarvam v2 draft
 - Remote MCP: Codex connects by URL https://ghanti.pi4labs.xyz/mcp, no clone/install, tools call_me/wait_for_result/answer_question
+- Root / serves styled landing page (CSS/logo via /ui/) with Sign up / Sign in buttons to login, no waitlist form; dashboard/login unchanged
 
 ## Progress (pending, in order)
 - DAY 2 MAJOR: voice agent testing without calls, use Sarvam Canvas test agent (Chat/Voice) + Tests tab simulated conversations + AI judge, cases in docs/voice-agent-tests.md. Do not build own simulator.

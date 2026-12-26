@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ghanti — Your coding agent rings you when it's done</title>
 <meta name="description" content="Ghanti calls you when your coding agent finishes, gets stuck, or needs your approval. Answer by voice. Your reply goes back to the agent.">
-<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="icon" href="/ui/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="/ui/styles.css">
 </head>
 <body>
 <main>
@@ -18,23 +18,20 @@
 
   <section class="hero">
     <a class="hackathon-pill" href="https://www.sarvam.ai/year-end-hackathon" target="_blank" rel="noopener">Building for Sarvam Year-End Hackathon ↗</a>
-    <div class="name"><img class="logo" src="logo.svg" alt="Ghanti logo">Ghanti</div>
+    <div class="name"><img class="logo" src="/ui/logo.svg" alt="Ghanti logo">Ghanti</div>
     <h1 id="headline">Enter the era of two-way communication with your agent.</h1>
     <p class="sub">Agent uses Ghanti to call you when your agent is <br> <span class="kw">finished <i class="ph ph-check-circle inline-icon" aria-hidden="true"></i></span>, <span class="kw">stuck <i class="ph ph-barricade inline-icon" aria-hidden="true"></i></span>, or <span class="kw">in doubt <i class="ph ph-git-fork inline-icon fork" aria-hidden="true"></i></span>
      <br>Be truly <span class="kw">AFK <span class="crossed" aria-hidden="true"><i class="ph ph-keyboard inline-icon"></i></span></span>.</p>
     <form id="waitlist">
-      <input type="email" id="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Email address" required>
-      <button type="submit">Join the Waitlist</button>
+      <a href="/ui/login.html"><button type="button">Sign up</button></a>
+      <a href="/ui/login.html"><button type="button">Sign in</button></a>
     </form>
-    <p class="note" id="note" role="status">Early access is opening soon. Invitation mails might land in Spam, please check there too.</p>
   </section>
 
-  <section style="max-width:760px;margin:0 auto;padding:32px 24px;text-align:center">
-<h2>Dashboard</h2>
-<p>Your agent finishes. Ghanti rings you. You reply by voice.</p>
-<a href="dashboard.html" style="display:inline-block;background:#dd0426;color:#fff;padding:14px 28px;border-radius:999px;text-decoration:none;font-weight:600">Open dashboard</a>
+  <section style="max-width:560px;margin:0 auto;padding:24px">
+<blockquote class="twitter-tweet"><a href="https://x.com/tabishcodes/status/2136451982458265901"></a></blockquote>
+<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
 </section>
-
   <section class="faq" aria-labelledby="faq-title">
     <h2 id="faq-title">FAQ</h2>
     <div class="q">
@@ -105,24 +102,6 @@ function confetti() {
     if (++t < 110) requestAnimationFrame(frame); else c.remove();
   })();
 }
-document.getElementById('waitlist').addEventListener('submit', function (e) {
-  e.preventDefault();
-  var note = document.getElementById('note');
-  var email = document.getElementById('email').value.trim();
-  note.textContent = 'Joining...';
-  fetch('/api/waitlist', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: email })
-  }).then(function (r) {
-    if (!r.ok) throw new Error('failed');
-    confetti();
-    note.innerHTML = 'You\'re on the list. <a class="x-link" href="https://x.com/tabishcodes" target="_blank" rel="noopener">Follow @tabishcodes on X</a> for updates. Invitation mails might land in Spam, please check there too.';
-    document.getElementById('email').value = '';
-  }).catch(function () {
-    note.textContent = 'Something went wrong. Please try again.';
-  });
-});
 </script>
 </body>
 </html>
