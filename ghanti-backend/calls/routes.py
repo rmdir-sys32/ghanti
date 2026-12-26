@@ -52,6 +52,12 @@ def get_call(call_id: str):
     return call_service.get_call(call_id)
 
 
+@router.delete("/api/calls/{call_id}")
+def delete_call(call_id: str, x_api_key: str = Header(default="")):
+    """Delete one call log entry, with its trace and pending question."""
+    return call_service.delete_call(call_id, x_api_key)
+
+
 @router.get("/api/settings")
 def get_settings():
     """Return owner settings (name and phone number) for the dashboard."""

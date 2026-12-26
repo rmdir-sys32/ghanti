@@ -246,6 +246,18 @@ def get_call(call_id):
     raise HTTPException(404, "call not found")
 
 
+def delete_call(call_id, x_api_key):
+    """Delete one call log entry with its trace and pending question.
+
+    Same API-key guard as creating a call: checked only if a key is
+    configured. Missing call is a 404, not a silent success.
+    """
+    check_key(x_api_key)
+    if not store.delete_call(call_id):
+        raise HTTPException(404, "call not found")
+    return {"ok": True, "deleted": call_id}
+
+
 def settings_view():
     """Return settings for the dashboard, with the phone number masked."""
     settings = load_settings()

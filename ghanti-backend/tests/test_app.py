@@ -193,3 +193,17 @@ def test_root_serves_styled_landing():
     assert c.get("/ui/logo.svg").status_code==200
     assert c.get("/ui/dashboard.html").status_code==200
     assert c.get("/ui/login.html").status_code==200
+def test_delete_call_removes_call_trace_and_pending():
+    # Delete option in call log: call + trace + pending all gone, 404 after.
+    import db
+    sample=c.post("/api/sample-call").json()
+    db.set_pending_question(sample["id"],"delete me?")
+    assert db.load_trace(sample["id"]) and db.get_pending_question(sample["id"])
+    r=c.delete("/api/calls/"+sample["id"])
+    assert r.status_code==200 and r.json()=={"ok":True,"deleted":sample["id"]}
+    assert c.get("/api/calls/"+sample["id"]).status_code==404
+    assert db.load_trace(sample["id"])==[] and db.get_pending_question(sample["id"]) is None
+    assert sample["id"] not in [x["id"] for x in c.get("/api/calls").json()]
+    assert c.delete("/api/calls/"+sample["id"]).status_code==404
+    js=c.get("/ui/dashboard.js").text
+    assert "Delete" in js and "confirm(" in js and "method:'DELETE'" in js

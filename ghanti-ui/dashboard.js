@@ -104,7 +104,7 @@ function render(){
  for(const c of rows){
   const status=(c.status||'').replaceAll('_',' ')
   const tr=document.createElement('tr')
-  tr.innerHTML='<td><b></b><small></small></td><td></td><td><span class="status-badge"></span></td><td></td><td></td><td><button class="secondary view" type="button">View</button></td>'
+  tr.innerHTML='<td><b></b><small></small></td><td></td><td><span class="status-badge"></span></td><td></td><td></td><td><button class="secondary view" type="button">View</button> <button class="secondary delete" type="button">Delete</button></td>'
   tr.querySelector('b').textContent=c.summary||c.agent_name||'Ghanti call'
   tr.querySelector('small').textContent=[c.agent_name,c.source].filter(Boolean).join(' · ')
   tr.children[1].textContent=c.question||'—'
@@ -117,6 +117,8 @@ function render(){
 
 
 
+  const del=tr.querySelector('.delete')
+  del.onclick=async()=>{if(!confirm('Delete this call from the log? Its trace will also be deleted.'))return;del.disabled=true;del.textContent='Deleting...';try{const r=await fetch('/api/calls/'+encodeURIComponent(c.id),{method:'DELETE'});if(!r.ok)throw Error('Delete failed');calls=(calls||[]).filter(x=>String(x.id)!==String(c.id));if(String(viewing)===String(c.id))viewing=null;render()}catch(e){del.disabled=false;del.textContent='Delete';alert(e.message)}}
   body.append(tr)
  }
 }

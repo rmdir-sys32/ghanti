@@ -200,6 +200,22 @@ def save_call(call):
     connection.close()
 
 
+def delete_call(call_id):
+    """Delete one call with its trace and pending question.
+
+    Returns True if the call existed. Trace/pending rows go first so
+    no orphan rows are left pointing at a deleted call.
+    """
+    connection = _open_database()
+    connection.execute("DELETE FROM pending_questions WHERE call_id=?", (str(call_id),))
+    connection.execute("DELETE FROM call_traces WHERE call_id=?", (str(call_id),))
+    cursor = connection.execute("DELETE FROM calls WHERE id=?", (str(call_id),))
+    connection.commit()
+    deleted = cursor.rowcount > 0
+    connection.close()
+    return deleted
+
+
 def set_pending_question(call_id, question):
     """Park one call's mid-call question; returns its pending record."""
     import uuid

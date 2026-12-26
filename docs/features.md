@@ -20,9 +20,10 @@ Read bottom for pending. Only Completed / Progress.
 - Real trace saved in DB (call_traces): every executed step with timestamp, text test + real call, shown in Calls View Trace, demo limit actual Sarvam calls only
 - One call/test at a time: buttons disabled while running, backend 409 on duplicate sample/simulate/call, stale expiry
 - Jerry-rigs cleared in touched flow: old ghanti.db + seed code removed, dashboard.js single source, per-call pending_questions table, no silent truncation, full UUIDs, legacy event column dropped, save_call upsert
-- Permanent backend tests: tests/test_app.py, 18 passing
+- Permanent backend tests: tests/test_app.py, 21 passing
 - Latest backend+UI deployed to VM ghanti.pi4labs.xyz, GHANTI_ENV=prod, ask_coding_agent tool saved in Sarvam v2 draft
 - Remote MCP: Codex connects by URL https://ghanti.pi4labs.xyz/mcp, no clone/install, tools call_me/wait_for_result/answer_question
+- Delete call log entries: Delete button per call with confirm, DELETE /api/calls/{id} removes call + trace + pending question
 - Root / serves styled landing page (CSS/logo via /ui/) with Sign up / Sign in buttons to login, no waitlist form; dashboard/login unchanged
 
 ## Progress (pending, in order)
