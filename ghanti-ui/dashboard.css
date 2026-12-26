@@ -206,3 +206,10 @@ summary{padding:12px}summary span:last-child{font-size:0}summary span:last-child
 .log-actions{display:flex;align-items:center;gap:14px}
 .log-actions .log-count{color:#595960;font-size:13px;font-weight:400;white-space:nowrap}
 .log-actions .primary{min-height:36px;padding:7px 16px;white-space:nowrap}
+
+/* Call log never collapses: full table in loading, empty and error states. */
+#callsList{overflow-x:auto;min-height:320px}
+#callsList table{width:100%;min-width:780px}
+#callsList td.empty{height:180px;vertical-align:middle}
+#callsList .delete{min-height:34px;padding:6px 12px;white-space:nowrap}
+#connect[hidden]{display:none!important}

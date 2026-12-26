@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ghanti Dashboard</title><link rel="stylesheet" href="dashboard.css"></head><body>
+<title>Ghanti Dashboard</title><link rel="stylesheet" href="dashboard.css?v=20261226-2228"></head><body>
 <div class="wrap"><aside>
 <div class="brand"><strong><img src="logo.svg" alt="" width="36" height="36">Ghanti</strong><button class="menu" aria-label="Toggle navigation" aria-controls="navigation" data-icon="PanelLeft"></button></div>
 <nav id="navigation">
@@ -19,20 +19,21 @@
 
 
 </section>
-<div id="callsList">Loading…</div>
-<div id="connect">
-<section class="integration"><h3>MCP for coding agents</h3><code>{"mcpServers":{"ghanti":{"command":"python","args":["mcp/server.py"],"env":{"GHANTI_URL":"https://ghanti.pi4labs.xyz"}}}}</code></section>
+<div id="callsList"><div class="log-head"><span>What each call includes</span><span class="log-actions"><span class="log-count">Loading</span><a class="primary" href="#test">Make a call</a></span></div><table><thead><tr><th>Call</th><th>Question</th><th>Status</th><th>Time</th><th>Your reply</th><th>Conversation</th></tr></thead><tbody><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr></tbody></table></div>
+<div id="connect" hidden>
+<section class="integration"><h3>MCP for coding agents</h3><p>Codex: add to ~/.codex/config.toml, restart Codex. No clone needed.</p><code>[mcp_servers.ghanti]
+url = "https://ghanti.pi4labs.xyz/mcp"</code></section>
 <section class="integration"><h3>Webhook URL</h3><code>POST https://ghanti.pi4labs.xyz/webhook/trigger</code><p>Send a summary and question to trigger a call.</p></section>
 </div>
-<section class="card" id="settings"><h2>Owner</h2>
+<section class="card" id="settings" hidden><h2>Owner</h2>
 <label>Name<input id="name" placeholder="Name"></label><label>Phone number<input id="phone" placeholder="+91XXXXXXXXXX"></label>
 <div class="actions"><button onclick="saveOwner()">Save owner</button></div><p id="ownerStatus" class="muted"></p></section>
-<section class="card" id="test"><h2>Test call</h2>
+<section class="card" id="test" hidden><h2>Test call</h2>
 <label>Summary<input id="summary" placeholder="Summary"></label><label>Question<input id="question" placeholder="Question"></label><label>Context (file snippet) <input id="context" placeholder="Optional, for follow-up questions"></label>
 <div class="actions"><button id="callBtn" onclick="testCall()">Call me</button><button id="sampleBtn" class="secondary" onclick="hardcoded()">Use sample transcript</button></div><p id="limit" class="muted"></p><p id="envBadge" class="muted"></p><h3>Text test (no call)</h3><label>Conversation, one line each: You: ... / Assistant: ...<textarea id="simText" rows="4" style="width:100%">You: What is written in app.py?
 You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank = wait for real coding agent)<input id="simAnswer" placeholder="app.py has the FastAPI routes"></label><div class="actions"><button id="simBtn" class="secondary" onclick="simulate()">Run text test</button></div><pre id="simOut" class="muted" style="white-space:pre-wrap"></pre></section>
 <p id="feedback" role="status"></p>
-</main></div><script src="dashboard.js"></script>
+</main></div><script src="dashboard.js?v=20261226-2228"></script>
 </body></html>
 
 

@@ -24,6 +24,7 @@ Read bottom for pending. Only Completed / Progress.
 - Latest backend+UI deployed to VM ghanti.pi4labs.xyz, GHANTI_ENV=prod, ask_coding_agent tool saved in Sarvam v2 draft
 - Remote MCP: Codex connects by URL https://ghanti.pi4labs.xyz/mcp, no clone/install, tools call_me/wait_for_result/answer_question
 - Delete call log entries: Delete button per call with confirm, DELETE /api/calls/{id} removes call + trace + pending question
+- Call log always shows full table (loading skeleton / No calls yet / error), Connect cards only on Connect page, cache-busted dashboard JS/CSS
 - Root / serves styled landing page (CSS/logo via /ui/) with Sign up / Sign in buttons to login, no waitlist form; dashboard/login unchanged
 
 ## Progress (pending, in order)

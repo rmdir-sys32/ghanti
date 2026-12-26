@@ -207,3 +207,11 @@ def test_delete_call_removes_call_trace_and_pending():
     assert c.delete("/api/calls/"+sample["id"]).status_code==404
     js=c.get("/ui/dashboard.js").text
     assert "Delete" in js and "confirm(" in js and "method:'DELETE'" in js
+def test_call_log_table_always_rendered_and_connect_hidden():
+    html=c.get("/ui/dashboard.html").text; js=c.get("/ui/dashboard.js").text
+    for head in ("Call","Question","Status","Time","Your reply","Conversation"):
+        assert f"<th>{head}</th>" in html  # static skeleton, never collapsed Loading bar
+    assert 'id="connect" hidden' in html and "id==='connect'&&page==='calls'" not in js
+    assert "No calls yet." in js and 'class="secondary delete"' in js
+    assert "dashboard.js?v=" in html  # cache-bust, browsers get latest JS
+    assert "https://ghanti.pi4labs.xyz/mcp" in html and "mcp/server.py" not in html

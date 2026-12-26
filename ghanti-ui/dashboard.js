@@ -15,7 +15,6 @@ mobile.onchange=()=>collapse(mobile.matches)
 menu.onclick=()=>collapse(!side.classList.contains('closed'))
 document.querySelectorAll('.integration').forEach((box,i)=>{
  const code=box.querySelector('code')
- if(!i)code.textContent=JSON.stringify(JSON.parse(code.textContent),null,2)
  box.querySelector('h3').insertAdjacentHTML('afterbegin',icon(i?'Link2':'PanelLeft'))
  const btn=document.createElement('button')
  btn.className='secondary'
@@ -32,7 +31,7 @@ function route(){
  page=location.hash.slice(1)
  if(!['settings','test','calls','connect','conversations'].includes(page))page='calls'
  for(const id of ['settings','test','calls','connect','callsList']){
- $(id).hidden=!(id===page||id==='connect'&&page==='calls'||id==='callsList'&&['calls','conversations'].includes(page))
+ $(id).hidden=!(id===page||id==='callsList'&&['calls','conversations'].includes(page))
  }
  document.querySelectorAll('nav a').forEach(a=>{
  if(a.hash==='#'+page)a.setAttribute('aria-current','page')
@@ -42,7 +41,7 @@ function route(){
  document.querySelector('.intro').hidden=page!=='calls'
  if(mobile.matches)collapse(true)
  $('feedback').textContent=''
- if(page==='calls'){$('connect').hidden=true;document.querySelector('h1').textContent='Call log'}
+ if(page==='calls')document.querySelector('h1').textContent='Call log'
  render()
  window.scrollTo(0,0)
 }
@@ -98,7 +97,7 @@ function render(){
   if(!calls&&!error){for(let i=0;i<4;i++){const tr=document.createElement('tr');tr.className='skeleton';tr.innerHTML='<td><span></span></td>'.repeat(6);body.append(tr)}return}
   const tr=document.createElement('tr'),td=document.createElement('td')
   td.colSpan=6;td.className='empty'
-  td.textContent=error?'Call history unavailable. Reconnecting…':'No calls yet. Your call history will appear here.'
+  td.textContent=error?'Call history unavailable. Reconnecting…':'No calls yet.'
   tr.append(td);body.append(tr);return
  }
  for(const c of rows){
