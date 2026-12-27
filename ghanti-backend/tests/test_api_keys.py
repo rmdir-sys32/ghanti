@@ -146,6 +146,106 @@ def test_legacy_kv_key_migrates_and_revoke_sticks():
                  headers={"Authorization": "Bearer " + legacy_key}).status_code == 401
 
 
+def test_legacy_migration_repeated_open_stays_one_row():
+    """Re-opening / re-running legacy migration must not duplicate.
+
+    Regression: 14 identical revoked legacy rows in the dashboard.
+    Even if a stale kv row reappears after revoke, migration sees
+    the hash already in api_keys and inserts nothing.
+    """
+    email = "keys-legacy-repeat@example.com"
+    auth = _verified_user(email)
+    legacy_key = "gh_legacy-repeat-test-key"
+    digest = hashlib.sha256(legacy_key.encode()).hexdigest()
+    db.set("agent-key:" + digest, email)
+    for _ in range(3):
+        db.tables()  # every DB open runs the migration
+    conn = db._open_database()
+    count = conn.execute(
+        "SELECT COUNT(*) FROM api_keys WHERE key_hash=?", (digest,)
+    ).fetchone()[0]
+    conn.close()
+    assert count == 1
+    legacy = [k for k in c.get("/api/api-keys", headers=auth).json()["keys"]
+              if k["label"] == "Legacy agent key"]
+    assert len(legacy) == 1 and legacy[0]["status"] == "active"
+    # Revoke, then a stale kv row reappears: still one row, revoked.
+    assert c.delete("/api/api-keys/" + legacy[0]["id"], headers=auth).status_code == 200
+    db.set("agent-key:" + digest, email)
+    for _ in range(3):
+        db.tables()
+    listed = [k for k in c.get("/api/api-keys", headers=auth).json()["keys"]
+              if k["label"] == "Legacy agent key"]
+    assert len(listed) == 1 and listed[0]["status"] == "revoked"
+    assert c.get("/api/calls",
+                 headers={"Authorization": "Bearer " + legacy_key}).status_code == 401
+
+
+def test_existing_duplicate_rows_deduped_revoked_stays_revoked():
+    """Old table without UNIQUE: duplicates collapse on DB open.
+
+    Simulates the pre-fix local DB: api_keys recreated without the
+    key_hash UNIQUE constraint, holding duplicate legacy rows (one
+    active copy, the rest revoked). Opening the DB keeps one row
+    (the active copy, earliest created), merges revoked_at so the
+    key stays revoked, and adds the owner+hash unique index.
+    """
+    import sqlite3
+
+    email = "keys-duplicates@example.com"
+    auth = _verified_user(email)
+    legacy_key = "gh_legacy-duplicate-test-key"
+    digest = hashlib.sha256(legacy_key.encode()).hexdigest()
+    conn = db._open_database()
+    conn.execute("DROP TABLE api_keys")
+    conn.execute(
+        "CREATE TABLE api_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, "
+        "owner_email TEXT NOT NULL, key_hash TEXT NOT NULL, "
+        "key_prefix TEXT NOT NULL DEFAULT '', "
+        "label TEXT NOT NULL DEFAULT 'Agent key', created_at INTEGER NOT NULL, "
+        "last_used_at INTEGER, revoked_at INTEGER)"
+    )
+    rows = [
+        # id, created_at, last_used_at, revoked_at
+        ("dup-active", 200, 300, None),
+        ("dup-revoked-1", 100, 250, 400),
+        ("dup-revoked-2", 150, None, 500),
+    ]
+    for row_id, created_at, last_used_at, revoked_at in rows:
+        conn.execute(
+            "INSERT INTO api_keys VALUES (?,?,?,?,?,?,?,?,?)",
+            (row_id, db.user_id_for_email(email), email, digest,
+             "gh_••••legacy", "Legacy agent key",
+             created_at, last_used_at, revoked_at),
+        )
+    conn.commit()
+    conn.close()
+    for _ in range(3):
+        db.tables()  # dedupe + unique index on open, idempotent
+    conn = db._open_database()
+    kept = conn.execute(
+        "SELECT id, created_at, last_used_at, revoked_at FROM api_keys "
+        "WHERE key_hash=?", (digest,),
+    ).fetchall()
+    assert kept == [("dup-active", 100, 300, 400)]
+    # Unique index now blocks a fresh duplicate for this owner+hash.
+    try:
+        conn.execute(
+            "INSERT INTO api_keys VALUES (?,?,?,?,?,?,?,?,NULL)",
+            ("dup-new", db.user_id_for_email(email), email, digest,
+             "gh_••••legacy", "Legacy agent key", 600, None),
+        )
+        conn.commit()
+        assert False, "duplicate owner+hash insert must fail"
+    except sqlite3.IntegrityError:
+        conn.rollback() if hasattr(conn, "rollback") else None
+    conn.close()
+    listed = c.get("/api/api-keys", headers=auth).json()["keys"]
+    assert len(listed) == 1 and listed[0]["status"] == "revoked"
+    assert c.get("/api/calls",
+                 headers={"Authorization": "Bearer " + legacy_key}).status_code == 401
+
+
 def test_api_keys_route_registered_post_generates_unauth_401_not_404():
     """Regression: POST /api/api-keys 404ed on a stale backend process.
 

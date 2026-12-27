@@ -79,7 +79,10 @@ class _PostgresConnection:
             sql += " ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v"
         elif sql.startswith("INSERT OR IGNORE INTO api_keys"):
             sql = sql.replace("INSERT OR IGNORE INTO api_keys", "INSERT INTO api_keys")
-            sql += " ON CONFLICT (key_hash) DO NOTHING"
+            # No conflict target: works with the fresh-table UNIQUE
+            # (key_hash) and with the owner+hash unique index added
+            # to older tables that were created without UNIQUE.
+            sql += " ON CONFLICT DO NOTHING"
         elif sql.startswith("INSERT OR IGNORE INTO users"):
             sql = sql.replace("INSERT OR IGNORE INTO users", "INSERT INTO users")
             sql += " ON CONFLICT (email) DO NOTHING"
@@ -119,12 +122,57 @@ def user_id_for_email(email):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "ghanti:" + str(email).strip().lower()))
 
 
+def _dedupe_api_keys(connection):
+    """Collapse duplicate api_keys rows: one per owner + key_hash.
+
+    Older local tables could be created without UNIQUE(key_hash), so
+    re-running the legacy kv migration inserted the same legacy key
+    again on every open (the 14 identical revoked legacy rows).
+    Keep the active row if one exists, else the earliest; merge the
+    earliest created_at, latest last_used_at, and any revoked_at
+    (revoking any copy revokes the key, so a duplicate can never
+    resurrect a deleted key). Runs before the unique index below.
+    """
+    duplicate_groups = connection.execute(
+        "SELECT lower(owner_email), key_hash FROM api_keys "
+        "GROUP BY lower(owner_email), key_hash HAVING COUNT(*) > 1"
+    ).fetchall()
+    for owner_email, key_hash in duplicate_groups:
+        rows = connection.execute(
+            "SELECT id, created_at, last_used_at, revoked_at FROM api_keys "
+            "WHERE lower(owner_email)=? AND key_hash=?",
+            (owner_email, key_hash),
+        ).fetchall()
+        # Active first, then earliest: that row survives.
+        rows.sort(key=lambda row: (row[3] is not None, row[1] or 0, row[0]))
+        keeper = rows[0]
+        created_at = min(row[1] for row in rows if row[1] is not None)
+        last_used = [row[2] for row in rows if row[2] is not None]
+        revoked = [row[3] for row in rows if row[3] is not None]
+        connection.execute(
+            "UPDATE api_keys SET created_at=?, last_used_at=?, revoked_at=? "
+            "WHERE id=?",
+            (
+                created_at,
+                max(last_used) if last_used else None,
+                min(revoked) if revoked else None,
+                keeper[0],
+            ),
+        )
+        for duplicate in rows[1:]:
+            connection.execute(
+                "DELETE FROM api_keys WHERE id=?", (duplicate[0],)
+            )
+
+
 def _migrate_legacy_agent_keys(connection):
     """Move old kv agent-key hashes into api_keys, then remove kv rows.
 
     Old shape: kv key "agent-key:<sha256(key)>" -> JSON owner email.
-    Idempotent: insert-or-ignore on key_hash, kv row deleted after,
-    so a later revoke in api_keys can never be undone by stale kv.
+    Idempotent: a hash already in api_keys (active or revoked) is
+    never inserted again, and the kv row is deleted after, so a
+    later revoke in api_keys can never be undone by stale kv and
+    re-opening the database cannot duplicate the legacy row.
     """
     rows = connection.execute(
         "SELECT k,v FROM kv WHERE k LIKE 'agent-key:%'"
@@ -135,7 +183,10 @@ def _migrate_legacy_agent_keys(connection):
         except Exception:
             owner = ""
         key_hash = kv_key.removeprefix("agent-key:")
-        if owner and key_hash:
+        already_migrated = key_hash and connection.execute(
+            "SELECT id FROM api_keys WHERE key_hash=?", (key_hash,)
+        ).fetchone()
+        if owner and key_hash and not already_migrated:
             connection.execute(
                 "INSERT OR IGNORE INTO api_keys "
                 "(id,user_id,owner_email,key_hash,key_prefix,label,created_at,last_used_at,revoked_at) "
@@ -219,6 +270,15 @@ def _open_database():
         last_used_at INTEGER, revoked_at INTEGER)""")
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_api_keys_owner ON api_keys(owner_email, created_at)"
+    )
+    # Older tables may lack UNIQUE(key_hash) (CREATE TABLE IF NOT
+    # EXISTS never adds it later), which let legacy migration insert
+    # duplicates. Collapse existing duplicates first, then enforce
+    # one row per owner + hash with a unique index (SQLite + Neon).
+    _dedupe_api_keys(connection)
+    connection.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_owner_hash "
+        "ON api_keys(lower(owner_email), key_hash)"
     )
     _migrate_legacy_agent_keys(connection)
     # Call owner column for databases created before per-user call
