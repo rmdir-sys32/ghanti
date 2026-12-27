@@ -41,7 +41,7 @@ def confirm(client,code):
 
 def test_verify_then_use_key(account):
     c, records = account
-    assert start(c).status_code == 200 and records == {"verification_calls_used":1}
+    assert start(c).status_code == 200 and records == {}  # no counter
     assert c.post("/api/settings/agent-key").status_code == 403
     assert c.post("/webhook/trigger",json={"summary":"hello","phone_number":phone}).status_code==403
     code=v.pending["alice"]["code"]
@@ -78,7 +78,7 @@ def test_provider_failure(account,monkeypatch):
     assert not records and not v.pending
     assert TestClient(app).post("/mcp/").status_code==401
 
-def test_master_code_no_call_no_demo_count(account,monkeypatch):
+def test_master_code_no_call_no_counter(account,monkeypatch):
     c, records = account
     test_code = "master-test-code"
     salt = b"test-salt-123456"
@@ -99,7 +99,7 @@ def test_master_code_no_call_no_demo_count(account,monkeypatch):
     # No pending OTP, no call requested first: master code saves directly.
     assert c.post("/api/settings/verify",json=body).status_code==200
     assert v.profile("alice")=={"owner_name":"Alice","owner_phone_number":phone}
-    assert "verification_calls_used" not in records and not dials
+    assert not records and not dials
     # Also works while a voice OTP is pending, and updates name + number.
     assert start(c).status_code==200 and len(dials)==1
     updated = {**body,"owner_name":"Alice Updated","owner_phone_number":"+919000000001"}
@@ -129,12 +129,11 @@ def test_master_code_empty_saved_name_no_pending(account,monkeypatch):
     r = c.post("/api/settings/verify",json={"code":test_code,"owner_name":"Alice","owner_phone_number":phone})
     assert r.status_code==200, r.text
     assert v.profile("alice")=={"owner_name":"Alice","owner_phone_number":phone}
-    assert "verification_calls_used" not in records
+    assert not records
 
-def test_master_code_bypasses_all_call_limits(account,monkeypatch):
-    # Failed confirms and the persisted demo counter exhausted.
-    # Master code still verifies,
-    # with no pending OTP and no dial.
+def test_master_code_bypasses_failed_confirm_guard_no_call_limit(account,monkeypatch):
+    # Failed confirms exhausted and many prior calls: no demo/call
+    # limit blocks a normal OTP or the master code.
     c, records = account
     test_code = "master-test-code"
     salt = b"test-salt-123456"
@@ -148,24 +147,22 @@ def test_master_code_bypasses_all_call_limits(account,monkeypatch):
     monkeypatch.setattr(v.sarvam, "place_sarvam_call", dial)
     now = time.monotonic()
     v.failed_confirms["alice"] = [now] * 10
-    records["verification_calls_used"] = 7
-    # Demo actual-call limit still blocks a normal voice OTP call.
-    assert start(c).status_code == 429
-    assert not dials
-    # Master code bypasses all of it and does not dial or count.
+    # No demo/call limit: normal voice OTP still starts (mocked).
+    for _ in range(10):
+        assert start(c).status_code == 200
+    assert len(dials) == 10
+    # Master code bypasses failed-confirm guard, no extra dial.
     body = {"code":test_code,"owner_name":"Alice","owner_phone_number":phone}
     r = c.post("/api/settings/verify",json=body)
     assert r.status_code == 200, r.text
     assert v.profile("alice") == {"owner_name":"Alice","owner_phone_number":phone}
-    assert records["verification_calls_used"] == 7 and not dials
+    assert not records and len(dials) == 10
 
 def test_no_verification_request_limit_at_all(account, monkeypatch):
     # No cooldown/hourly/global/per-account/per-phone request limit:
     # repeated requests for the same account + number, and a stranger
     # on the same number, never get 429 (Sarvam mocked).
     c, records = account
-    # Isolate from the separate demo actual-call limit (unchanged).
-    monkeypatch.setattr(v.config, "DEMO_CALL_LIMIT", 0)
     for _ in range(10):
         assert start(c).status_code == 200
     stranger = TestClient(app, headers={"Authorization": "Bearer " + make_jwt("stranger")})
@@ -174,9 +171,13 @@ def test_no_verification_request_limit_at_all(account, monkeypatch):
         assert r.status_code == 200, r.text
     assert "stranger" in v.pending
 
-def test_ngrok_cors_preflight(account):
+def test_tunnel_cors_preflight(account):
+    # Local stranger-test tunnels: ngrok, Cloudflare quick tunnel, and
+    # the stable named Cloudflare Tunnel hostname ghanti-dev.pi4labs.xyz.
     c, records = account
-    for origin in ("https://abc-123.ngrok-free.app", "https://abc123.ngrok.io"):
+    for origin in ("https://abc-123.ngrok-free.app", "https://abc123.ngrok.io",
+                   "https://abc-123.trycloudflare.com",
+                   "https://ghanti-dev.pi4labs.xyz"):
         r = c.options("/api/settings", headers={
             "Origin": origin,
             "Access-Control-Request-Method": "POST",

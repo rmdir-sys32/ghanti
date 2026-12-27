@@ -71,7 +71,7 @@ flowchart TD
 - One call/test at a time: ensure_no_active_call() rejects duplicate sample/simulate/call with 409 while a recent calling/pending/simulated record exists (stale expiry 300s/90s); dashboard disables Call me/Sample/Run text test with Running... state.
 - `transcript`: list of {role, en_text}. JSON text in calls.transcript column.
 - `user_response`: owner's final spoken reply, plain text.
-- `trace`: list of {created_at, step, detail}, one row per real executed step in call_traces table, same format in text-test result and Calls -> View. Steps: trigger_received, demo_limit_checked, call_record_saved, sarvam_outbound_request/response/error, webhook_received, transcript_saved, tool_call, pending_question, answer_question, tool_result, voice_agent/simulate_turn/user_response/done (text test). Demo limit counts actual Sarvam calls only.
+- `trace`: list of {created_at, step, detail}, one row per real executed step in call_traces table, same format in text-test result and Calls -> View. Steps: trigger_received, call_record_saved, sarvam_outbound_request/response/error, webhook_received, transcript_saved, tool_call, pending_question, answer_question, tool_result, voice_agent/simulate_turn/user_response/done (text test). Settings calls_used counts actual placed project calls only and never blocks.
 
 ## Side flows
 

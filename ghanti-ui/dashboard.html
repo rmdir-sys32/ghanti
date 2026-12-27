@@ -1,265 +1,831 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ghanti Dashboard</title><link rel="stylesheet" href="dashboard.css?v=loaders-20261227-2210"><link rel="stylesheet" href="vendor/driver/driver.css"><link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css"><style>
-nav .ph{font-size:19px;line-height:1;flex:none}
-.tour-btn{display:flex;align-items:center;gap:11px;min-height:44px;padding:11px 14px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;font-weight:550;text-align:left;cursor:pointer}
-.tour-btn:hover,.tour-btn:focus-visible{background:#eeeef0;color:#161619}
-.setup-required nav a:not([href="#settings"]):not(#logout),.setup-required .tools,.setup-required button[onclick*="agent-key"]{display:none}
-body:not(.setup-required) #setupHint{display:none}
-#api-keys{max-width:none}
-#api-keys .table-wrap{overflow-x:auto}
-#api-keys table{width:100%;min-width:640px;border-collapse:collapse}
-#api-keys th,#api-keys td{text-align:left;padding:12px 10px;border-top:1px solid var(--line,#e6e6ea);vertical-align:middle}
-#api-keys thead th{border-top:0;color:#6b6b72;font-size:13px;font-weight:600}
-#api-keys code{font-size:13px;white-space:nowrap}
-#newApiKey{word-break:break-all}
-button[disabled]{opacity:.65;cursor:wait}
-.spinner{width:14px;height:14px;flex:none;display:inline-block;vertical-align:-2px;margin-right:8px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:ghanti-spin .7s linear infinite}
-@keyframes ghanti-spin{to{transform:rotate(360deg)}}
-</style></head><body class="setup-required">
-<div class="wrap"><aside>
-<div class="brand"><strong><img src="logo.svg" alt="" width="36" height="36">Ghanti</strong><button class="menu" aria-label="Toggle navigation" aria-controls="navigation" ><i class="ph ph-sidebar-simple"></i></button></div>
-<nav id="navigation">
-<a href="#calls"><i class="ph ph-phone"></i>Calls</a>
-<a href="#conversations"><i class="ph ph-chat-circle-text"></i>Conversations</a>
-<a href="#connect"><i class="ph ph-link"></i>Connect</a>
-<a href="#api-keys"><i class="ph ph-key"></i>API keys</a>
-<a href="#settings"><i class="ph ph-gear"></i>Settings</a>
-<button type="button" class="tour-btn" id="tourBtn"><i class="ph ph-compass"></i>Tour</button>
-<a href="login.html" id="logout"><i class="ph ph-sign-out"></i>Logout</a></nav>
-<a class="profile" href="#settings"><span class="avatar">G</span><div><b id="owner">User</b><small>Personal workspace</small></div></a>
-</aside><main>
-<div class="tools"><a href="#connect" aria-label="Connection help" data-icon="CircleHelp"></a><a href="#conversations" aria-label="Call activity" data-icon="Bell"></a><a href="#settings" aria-label="Owner settings" class="avatar">G</a></div>
-<h1>Call log</h1>
-<p class="intro" hidden></p>
-<section id="calls">
+<html lang="en">
 
-
-
-</section>
-<div id="callsList"><div class="log-head"><span>What each call includes</span><span class="log-actions"><span class="log-count">Loading</span><a class="primary" href="#test">Make a call</a></span></div><table><thead><tr><th>Call</th><th>Question</th><th>Status</th><th>Time</th><th>Your reply</th><th>Conversation</th></tr></thead><tbody><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr><tr class="skeleton"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td></tr></tbody></table></div>
-<div id="connect" hidden>
-<section class="integration"><h3>MCP for coding agents</h3><p>Codex: add to ~/.codex/config.toml, restart Codex. No clone needed.</p><code>[mcp_servers.ghanti]
-url = "https://ghanti.pi4labs.xyz/mcp"
-bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><p>Set GHANTI_PERSONAL_KEY to a key generated in API keys.</p></section>
-<section class="integration"><h3>Webhook URL</h3><code>POST https://ghanti.pi4labs.xyz/webhook/trigger</code><p>Send a summary and question to trigger a call. Header: Authorization: Bearer &lt;your key from API keys&gt;.</p></section>
-</div>
-<section class="card" id="settings" hidden><h2>Owner</h2><p id="signedInAs" class="muted"></p><p id="setupHint">Enter your name and verify your phone number to open your dashboard. Already have a verification code? Enter it below and press Verify number — no call needed.</p>
-<label>Name<input id="name" placeholder="Name"></label><label>Phone number<input id="phone" placeholder="+91XXXXXXXXXX"></label>
-<div class="actions"><button id="callCodeBtn" type="button" onclick="requestVerificationCall()">Call me with a code</button></div><label>Verification code<input id="otp" autocomplete="one-time-code" maxlength="64"></label><div class="actions"><button id="verifyBtn" type="button" onclick="verifyAction('settings/verify',{code:document.getElementById('otp').value,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})">Verify number</button><button class="secondary" type="button" onclick="location.hash='api-keys'">API keys</button></div><p id="verificationResult" role="status"></p><p id="ownerStatus" class="muted"></p></section>
-<section class="card" id="api-keys" hidden><h2>API keys</h2>
-<p class="muted">Keys for your coding agent and webhooks. The full key is shown once when generated; only its hash is stored. Deleting a key stops it on the next request.</p>
-<div class="actions"><button type="button" id="generateApiKey">Generate agent key</button></div>
-<p id="newApiKey" role="status"></p>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Label</th><th>Created</th><th>Last used</th><th>Status</th><th>Action</th></tr></thead>
-<tbody id="apiKeysBody"><tr><td colspan="6" class="empty">No API keys yet.</td></tr></tbody></table></div>
-<p id="apiKeysResult" role="status"></p></section>
-<section class="card" id="test" hidden><h2>Test call</h2>
-<label>Summary<input id="summary" placeholder="Summary"></label><label>Question<input id="question" placeholder="Question"></label><label>Context (file snippet) <input id="context" placeholder="Optional, for follow-up questions"></label>
-<div class="actions"><button id="callBtn" onclick="testCall()">Call me</button><button id="sampleBtn" class="secondary" onclick="hardcoded()">Use sample transcript</button></div><p id="limit" class="muted"></p><p id="envBadge" class="muted"></p><h3>Text test (no call)</h3><label>Conversation, one line each: You: ... / Assistant: ...<textarea id="simText" rows="4" style="width:100%">You: What is written in app.py?
-You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank = wait for real coding agent)<input id="simAnswer" placeholder="app.py has the FastAPI routes"></label><div class="actions"><button id="simBtn" class="secondary" onclick="simulate()">Run text test</button></div><pre id="simOut" class="muted" style="white-space:pre-wrap"></pre></section>
-<p id="feedback" role="status"></p>
-</main></div><script src="vendor/driver/driver.js.iife.js"></script><script src="dashboard.js?v=loaders-20261227-2210"></script><script>
-// If a code is already entered, Verify it instead of requesting a
-// call, so code-only verification never hits call limits.
-window.requestVerificationCall = () => {
- const code = document.getElementById('otp').value.trim()
- if (code) return verifyAction('settings/verify',{code,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})
- return saveOwner()
-}
-// Verification submit guard: one request at a time, buttons disabled
-// while pending, success clears the code and opens the dashboard.
-// Inline so it works even before dashboard.txt is renamed over
-// dashboard.js; dashboard.js carries the same logic as source.
-window.setBusy = (btn, pendingText) => {
- if (!btn || btn.disabled) return null
- const original = btn.innerHTML
- btn.disabled = true; btn.setAttribute('aria-busy','true')
- btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + pendingText
- return () => { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = original }
-}
-let verifyBusy = false
-window.verifyAction = async (path, data) => {
- if (verifyBusy) return
- verifyBusy = true
- const out = document.getElementById('verificationResult')
- const pending = path === 'settings/verify' ? 'Verifying...' : path === 'settings' ? 'Saving...' : 'Calling...'
- const restores = ['verifyBtn','callCodeBtn'].map(id => window.setBusy(document.getElementById(id), pending)).filter(Boolean)
- out.textContent = pending
- try {
-  const result = await api(path, data)
-  out.textContent = result.message || result.key || 'Done.'
-  if (path === 'settings/verify' && result.verified) {
-   document.getElementById('otp').value = ''
-   const status = document.getElementById('ownerStatus')
-   if (status && result.owner_phone_masked) status.textContent = 'Saved ' + result.owner_phone_masked
-  }
-  await load()
-  if (path === 'settings/verify' && result.verified) {
-   out.textContent = result.message
-   location.hash = 'calls'
-  }
- } catch (e) {
-  out.textContent = e.message
- } finally {
-  verifyBusy = false
-  restores.forEach(restore => restore())
- }
-}
-// Tour for everyone: sidebar Tour button and ?tour=1 always replay it.
-// Auto-show once: setup tour if unverified, main tour handled by dashboard.js if verified.
-// Inline because dashboard.txt cannot be renamed to dashboard.js by Muse.
-window.startGhantiTour = async (force) => {
- try {
-  const token = localStorage.ghanti_token
-  if (!token || !window.driver?.js?.driver) return false
-  let user = 'user'
-  try { user = JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub || user } catch {}
-  const r = await fetch('/api/settings', {headers:{Authorization:'Bearer '+token}})
-  if (!r.ok) return false
-  const p = await r.json()
-  const signedIn = document.getElementById('signedInAs')
-  if (signedIn && p.email) signedIn.textContent = 'Signed in as ' + p.email
-  const nameInput = document.getElementById('name')
-  if (nameInput && !nameInput.value && p.owner_name && !/^User-[0-9a-f]{5}$/.test(p.owner_name)) nameInput.value = p.owner_name
-  const ready = Boolean(p.owner_phone_set)
-  const key = (ready ? 'ghanti-tour-v1:' : 'ghanti-setup-tour-v1:') + user
-  if (!force && ready) return false // dashboard.js auto-shows main tour once; button/?tour=1 replay here
-  if (!force && localStorage.getItem(key)) return false
-  const go = hash => { if (location.hash !== hash) { history.replaceState(null,'',hash); dispatchEvent(new HashChangeEvent('hashchange')) } }
-  let steps
-  if (!ready) {
-   go('#settings')
-   document.getElementById('settings').hidden = false
-   steps = [
-    {element:'#name', popover:{title:'Welcome to Ghanti', description:'Enter your name first.'}},
-    {element:'#phone', popover:{title:'Verify your phone', description:'Enter your number, then Call me with a code. Already have a code? Skip the call, enter it below and press Verify number.'}},
-    {element:'#otp', popover:{title:'Enter the code', description:'Type the 6 digits you heard, then Verify number. Your dashboard opens after that.'}}
-   ]
-  } else {
-   steps = [['#calls','Call log','See who called and what happened.'],['#conversations','Conversations','Open a call to read the conversation.'],['#connect','Connect','Find the connection details for your coding agent or webhook.'],['#api-keys','API keys','Generate a key for your agent here. Delete it and it stops working at once.']]
-    .map(([hash,title,description]) => ({element:'main h1', popover:{title,description}, onHighlightStarted:() => go(hash)}))
-  }
-  await new Promise(res => setTimeout(res, 350))
-  const tour = window.driver.js.driver({showProgress:true, steps,
-   onDestroyStarted:(_e,_s,o)=>{localStorage.setItem(key,'1'); o.driver.destroy()}})
-  tour.drive()
-  return true
- } catch { return false }
-}
-// API keys section: list (masked), generate (full key once), delete.
-// Inline like the tour, so it works even before dashboard.txt is
-// renamed over dashboard.js on the PC.
-window.loadApiKeys = async () => {
- const body = document.getElementById('apiKeysBody')
- if (!body || !localStorage.ghanti_token) return
- try {
-  const r = await fetch('/api/api-keys', {headers:{Authorization:'Bearer '+localStorage.ghanti_token}})
-  if (r.status === 404) throw new Error('Backend is old (no API keys route). Restart the backend, then hard refresh.')
-  if (!r.ok) throw new Error('Could not load API keys.') 
-  const keys = (await r.json()).keys || []
-  body.replaceChildren()
-  if (!keys.length) {
-   const tr = document.createElement('tr'), td = document.createElement('td')
-   td.colSpan = 6; td.className = 'empty'; td.textContent = 'No API keys yet.'
-   tr.append(td); body.append(tr); return
-  }
-  const when = t => t ? new Date(t*1000).toLocaleString() : '—'
-  for (const k of keys) {
-   const tr = document.createElement('tr')
-   tr.innerHTML = '<td><code></code></td><td></td><td></td><td></td><td><span class="status-badge"></span></td><td></td>'
-   tr.querySelector('code').textContent = k.masked_key
-   tr.children[1].textContent = k.label || 'Agent key'
-   tr.children[2].textContent = when(k.created_at)
-   tr.children[3].textContent = when(k.last_used_at)
-   const badge = tr.querySelector('.status-badge')
-   badge.textContent = k.status
-   badge.classList.add(k.status === 'active' ? 'default' : 'failed')
-   if (k.status === 'active') {
-    const del = document.createElement('button')
-    del.className = 'secondary'; del.type = 'button'; del.textContent = 'Delete'
-    del.onclick = async () => {
-     if (!confirm('Delete this API key? It will stop working immediately.')) return
-     const restore = window.setBusy(del, 'Deleting...'); if (!restore) return
-     try {
-      const res = await fetch('/api/api-keys/' + encodeURIComponent(k.id),
-       {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.ghanti_token}})
-      document.getElementById('apiKeysResult').textContent =
-       res.ok ? 'Key deleted. It no longer works.' : 'Delete failed.'
-     } catch { document.getElementById('apiKeysResult').textContent = 'Delete failed.' }
-     finally { restore() }
-     window.loadApiKeys()
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ghanti Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css?v=connect-tabs-20261227-2340">
+  <link rel="stylesheet" href="vendor/driver/driver.css">
+  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+  <style>
+    nav .ph {
+      font-size: 19px;
+      line-height: 1;
+      flex: none
     }
-    tr.children[5].append(del)
-   }
-   body.append(tr)
+
+    .tour-btn {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-height: 44px;
+      padding: 11px 14px;
+      border: 0;
+      border-radius: 10px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: 550;
+      text-align: left;
+      cursor: pointer
+    }
+
+    .tour-btn:hover,
+    .tour-btn:focus-visible {
+      background: #eeeef0;
+      color: #161619
+    }
+
+    .setup-required nav a:not([href="#settings"]):not(#logout),
+    .setup-required .tools,
+    .setup-required button[onclick*="agent-key"] {
+      display: none
+    }
+
+    body:not(.setup-required) #setupHint {
+      display: none
+    }
+
+    #api-keys {
+      max-width: none
+    }
+
+    #api-keys .table-wrap {
+      overflow-x: auto
+    }
+
+    #api-keys table {
+      width: 100%;
+      min-width: 640px;
+      border-collapse: collapse
+    }
+
+    #api-keys th,
+    #api-keys td {
+      text-align: left;
+      padding: 12px 10px;
+      border-top: 1px solid var(--line, #e6e6ea);
+      vertical-align: middle
+    }
+
+    #api-keys thead th {
+      border-top: 0;
+      color: #6b6b72;
+      font-size: 13px;
+      font-weight: 600
+    }
+
+    #api-keys code {
+      font-size: 13px;
+      white-space: nowrap
+    }
+
+    #newApiKey {
+      word-break: break-all
+    }
+
+    button[disabled] {
+      opacity: .65;
+      cursor: wait
+    }
+
+    button[aria-busy="true"]::before {
+      content: none !important;
+      display: none !important
+    }
+
+    button[aria-busy="true"] {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px
+    }
+
+    .spinner {
+      margin: 0 !important;
+      flex: none
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      flex: none;
+      display: inline-block;
+      vertical-align: -2px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: ghanti-spin .7s linear infinite
+    }
+
+    @keyframes ghanti-spin {
+      to {
+        transform: rotate(360deg)
+      }
+    }
+
+    /* Tour overlay must never eat clicks: Driver.js overlay captures
+       pointer events outside the highlighted field, so the first click
+       on Call me with a code only closed the tour (no spinner, no
+       network). Visual dimming stays, clicks pass through. */
+    .driver-overlay {
+      pointer-events: none !important
+    }
+
+    /* Trace logs: structured timeline, colour-coded by step category. Not a table. */
+    .trace-list {
+      list-style: none;
+      margin: 6px 18px 24px;
+      padding: 6px 0 2px 8px;
+      position: relative;
+      display: grid;
+      gap: 10px
+    }
+
+    .trace-list:before {
+      content: "";
+      position: absolute;
+      left: 15px;
+      top: 14px;
+      bottom: 14px;
+      width: 2px;
+      border-radius: 2px;
+      background: var(--line, #e6e6ea)
+    }
+
+    .trace-item {
+      position: relative;
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start
+    }
+
+    .trace-dot {
+      width: 10px;
+      height: 10px;
+      margin: 14px 0 0 3px;
+      border-radius: 50%;
+      background: #8e8e93;
+      box-shadow: 0 0 0 3px white;
+      position: relative;
+      z-index: 1
+    }
+
+    .trace-body {
+      background: #fbfbfc;
+      border: 1px solid var(--line, #e6e6ea);
+      border-left: 3px solid #8e8e93;
+      border-radius: 12px;
+      padding: 10px 14px 12px
+    }
+
+    .trace-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 5px
+    }
+
+    .trace-chip {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #f1f1f4;
+      color: #595961
+    }
+
+    .trace-time {
+      font-size: 12px;
+      color: #8e8e93;
+      font-variant-numeric: tabular-nums
+    }
+
+    .trace-detail {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: #1d1d21;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere
+    }
+
+    .trace-meta-note {
+      margin: 14px 18px 4px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #595961;
+      overflow-wrap: anywhere
+    }
+
+    #test .trace-list {
+      margin: 10px 0 4px
+    }
+
+    #test .trace-meta-note {
+      margin: 12px 0 4px
+    }
+
+    .trace-trigger .trace-dot {
+      background: #0a6cff
+    }
+
+    .trace-trigger .trace-body {
+      border-left-color: #0a6cff
+    }
+
+    .trace-trigger .trace-chip {
+      background: #e3efff;
+      color: #0a4fc4
+    }
+
+    .trace-call .trace-dot {
+      background: var(--red, #d60426)
+    }
+
+    .trace-call .trace-body {
+      border-left-color: var(--red, #d60426)
+    }
+
+    .trace-call .trace-chip {
+      background: #ffe3e7;
+      color: #b30927
+    }
+
+    .trace-tool .trace-dot {
+      background: #7d3ff2
+    }
+
+    .trace-tool .trace-body {
+      border-left-color: #7d3ff2
+    }
+
+    .trace-tool .trace-chip {
+      background: #efe6ff;
+      color: #5b21b6
+    }
+
+    .trace-answer .trace-dot {
+      background: #12805c
+    }
+
+    .trace-answer .trace-body {
+      border-left-color: #12805c
+    }
+
+    .trace-answer .trace-chip {
+      background: #dcf5ec;
+      color: #0b5c42
+    }
+
+    .trace-done .trace-dot {
+      background: #1a9e54
+    }
+
+    .trace-done .trace-body {
+      border-left-color: #1a9e54
+    }
+
+    .trace-done .trace-chip {
+      background: #e0f7e8;
+      color: #0e6b38
+    }
+
+    .trace-error .trace-dot {
+      background: #d60426
+    }
+
+    .trace-error .trace-body {
+      border-left-color: #d60426;
+      background: #fff5f6
+    }
+
+    .trace-error .trace-chip {
+      background: #ffd9df;
+      color: #a10220
+    }
+
+    .trace-sample .trace-dot {
+      background: #8e8e93
+    }
+
+    .trace-sample .trace-body {
+      border-left-color: #c7c7cc
+    }
+
+    .trace-sample .trace-chip {
+      background: #f1f1f4;
+      color: #595961
+    }
+  
+    .connect-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 10px}
+    .connect-tabs [role=tab]{border:1px solid var(--border,#ddd);background:var(--surface,#fff);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit}
+    .connect-tabs [role=tab][aria-selected=true]{background:#dd0426;border-color:#dd0426;color:#fff}
+    .connect-tabs [role=tab]:focus-visible{outline:2px solid #dd0426;outline-offset:2px}
+    .connect-os-tabs [role=tab]{padding:4px 10px;font-size:.9em}
+</style>
+</head>
+
+<body class="setup-required">
+  <div class="wrap">
+    <aside>
+      <div class="brand"><strong><img src="logo.svg" alt="" width="36" height="36">Ghanti</strong><button class="menu"
+          aria-label="Toggle navigation" aria-controls="navigation"><i class="ph ph-sidebar-simple"></i></button></div>
+      <nav id="navigation">
+        <a href="#calls"><i class="ph ph-phone"></i>Calls</a>
+        <a href="#conversations"><i class="ph ph-chat-circle-text"></i>Conversations</a>
+        <a href="#connect"><i class="ph ph-link"></i>Connect</a>
+        <a href="#api-keys"><i class="ph ph-key"></i>API keys</a>
+        <a href="#settings"><i class="ph ph-gear"></i>Settings</a>
+        <!-- <button type="button" class="tour-btn" id="tourBtn"><i class="ph ph-compass"></i>Tour</button> -->
+        <a href="login.html" id="logout"><i class="ph ph-sign-out"></i>Logout</a>
+      </nav>
+      <a class="profile" href="#settings"><span class="avatar">G</span>
+        <div><b id="owner">User</b><small>Personal workspace</small></div>
+      </a>
+    </aside>
+    <main>
+      <div class="tools"><a href="#connect" aria-label="Connection help" data-icon="CircleHelp"></a><a
+          href="#conversations" aria-label="Call activity" data-icon="Bell"></a><a href="#settings"
+          aria-label="Owner settings" class="avatar">G</a></div>
+      <h1>Call log</h1>
+      <p class="intro" hidden></p>
+      <section id="calls">
+
+
+
+      </section>
+      <div id="callsList">
+        <div class="log-head"><span>What each call includes</span><span class="log-actions"><span
+              class="log-count">Loading</span><a class="primary" href="#test">Make a call</a></span></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Call</th>
+              <th>Question</th>
+              <th>Status</th>
+              <th>Time</th>
+              <th>Your reply</th>
+              <th>Conversation</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="skeleton">
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+            </tr>
+            <tr class="skeleton">
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+            </tr>
+            <tr class="skeleton">
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+            </tr>
+            <tr class="skeleton">
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+              <td><span></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="connect" hidden>
+        <section class="integration">
+          <h3>MCP for coding agents</h3>
+          <p>Works with Claude Code, Claude Desktop, Codex, Cursor, and any MCP client that supports remote HTTP servers.
+            No clone needed. First generate a key in API keys, verify your phone, and set the key as the
+            GHANTI_PERSONAL_KEY environment variable. Never paste the key into a shared config file.
+            Calls ring only your verified number. Delete the key and it stops working at once.</p>
+<div class="connect-tabs" role="tablist" aria-label="MCP client" data-client-tablist><button type="button" role="tab" id="connect-tab-claude-code" aria-controls="connect-panel-claude-code" aria-selected="true" tabindex="0" data-client="claude-code">Claude Code</button><button type="button" role="tab" id="connect-tab-claude-desktop" aria-controls="connect-panel-claude-desktop" aria-selected="false" tabindex="-1" data-client="claude-desktop">Claude Desktop</button><button type="button" role="tab" id="connect-tab-codex" aria-controls="connect-panel-codex" aria-selected="false" tabindex="-1" data-client="codex">Codex</button><button type="button" role="tab" id="connect-tab-cursor" aria-controls="connect-panel-cursor" aria-selected="false" tabindex="-1" data-client="cursor">Cursor</button><button type="button" role="tab" id="connect-tab-generic" aria-controls="connect-panel-generic" aria-selected="false" tabindex="-1" data-client="generic">Generic</button></div><div role="tabpanel" id="connect-panel-claude-code" aria-labelledby="connect-tab-claude-code" data-client-panel="claude-code"><p><strong>Claude Code</strong> — first generate a new key in API keys. The Codex TOML config will not install in Claude.</p><div class="connect-tabs connect-os-tabs" role="tablist" aria-label="Operating system" data-os-tablist><button type="button" role="tab" id="claude-os-tab-windows" aria-controls="claude-os-panel-windows" aria-selected="true" tabindex="0" data-os="windows">Windows</button><button type="button" role="tab" id="claude-os-tab-macos" aria-controls="claude-os-panel-macos" aria-selected="false" tabindex="-1" data-os="macos">macOS</button><button type="button" role="tab" id="claude-os-tab-linux" aria-controls="claude-os-panel-linux" aria-selected="false" tabindex="-1" data-os="linux">Linux</button></div><div role="tabpanel" id="claude-os-panel-windows" aria-labelledby="claude-os-tab-windows" data-os-panel="windows"><p>PowerShell: replace &lt;new key&gt;, run both lines once, restart Claude Code.</p><code id="claudeInstallWindows">$env:GHANTI_PERSONAL_KEY="&lt;new key&gt;"
+claude mcp add --transport http ghanti https://ghanti.pi4labs.xyz/mcp --header "Authorization: Bearer $env:GHANTI_PERSONAL_KEY"</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('claudeInstallWindows',this)">Copy</button></div></div><div role="tabpanel" id="claude-os-panel-macos" aria-labelledby="claude-os-tab-macos" data-os-panel="macos" hidden><p>Terminal (zsh): replace &lt;new key&gt;, run both lines once, restart Claude Code.</p><code id="claudeInstallMacos">export GHANTI_PERSONAL_KEY="&lt;new key&gt;"
+claude mcp add --transport http ghanti https://ghanti.pi4labs.xyz/mcp --header "Authorization: Bearer $GHANTI_PERSONAL_KEY"</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('claudeInstallMacos',this)">Copy</button></div></div><div role="tabpanel" id="claude-os-panel-linux" aria-labelledby="claude-os-tab-linux" data-os-panel="linux" hidden><p>Terminal (bash/zsh): replace &lt;new key&gt;, run both lines once, restart Claude Code.</p><code id="claudeInstallLinux">export GHANTI_PERSONAL_KEY="&lt;new key&gt;"
+claude mcp add --transport http ghanti https://ghanti.pi4labs.xyz/mcp --header "Authorization: Bearer $GHANTI_PERSONAL_KEY"</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('claudeInstallLinux',this)">Copy</button></div></div></div><div role="tabpanel" id="connect-panel-claude-desktop" aria-labelledby="connect-tab-claude-desktop" data-client-panel="claude-desktop" hidden><p><strong>Claude Desktop</strong> — Customize &gt; Connectors &gt; Add &gt; Add custom connector, name it Ghanti, paste the URL below. Under Request headers add Authorization with value Bearer &lt;new key&gt; (choose API key / No sign-in if asked, not OAuth). Then Connect and turn Ghanti on in the chat's Connectors menu. Claude connects from Anthropic's cloud, so this public URL works; a localhost URL would not.</p><code id="claudeDesktopUrl">https://ghanti.pi4labs.xyz/mcp</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('claudeDesktopUrl',this)">Copy</button></div><p>Fallback if your Claude Desktop has no custom-connector headers:</p><div class="connect-tabs connect-os-tabs" role="tablist" aria-label="Operating system" data-os-tablist><button type="button" role="tab" id="desktop-os-tab-windows" aria-controls="desktop-os-panel-windows" aria-selected="true" tabindex="0" data-os="windows">Windows</button><button type="button" role="tab" id="desktop-os-tab-macos" aria-controls="desktop-os-panel-macos" aria-selected="false" tabindex="-1" data-os="macos">macOS</button><button type="button" role="tab" id="desktop-os-tab-linux" aria-controls="desktop-os-panel-linux" aria-selected="false" tabindex="-1" data-os="linux">Linux</button></div><div role="tabpanel" id="desktop-os-panel-windows" aria-labelledby="desktop-os-tab-windows" data-os-panel="windows"><p>Add to %APPDATA%\Claude\claude_desktop_config.json (Settings &gt; Developer &gt; Edit Config), replace &lt;new key&gt;, fully restart. Needs Node.js.</p><code id="claudeDesktopConfigWindows">{
+  "mcpServers": {
+    "ghanti": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "mcp-remote", "https://ghanti.pi4labs.xyz/mcp",
+        "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer &lt;new key&gt;" }
+    }
   }
- } catch (e) {
-  document.getElementById('apiKeysResult').textContent = e.message
- }
-}
-document.getElementById('generateApiKey')?.addEventListener('click', async (event) => {
- const out = document.getElementById('newApiKey')
- const restore = window.setBusy(event.currentTarget, 'Generating...'); if (!restore) return
- try {
-  const r = await fetch('/api/api-keys', {method:'POST',
-   headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.ghanti_token},
-   body: JSON.stringify({label:'Agent key'})})
-  const d = await r.json()
-  if (r.status === 404) throw new Error('Backend is old (no API keys route). Restart the backend, then hard refresh.')
-  if (!r.ok) throw new Error(d.detail || 'Could not generate key.') 
-  out.replaceChildren()
-  const label = document.createElement('span')
-  label.textContent = 'Copy your new key now, it is shown once: '
-  const code = document.createElement('code'); code.textContent = d.key
-  const copy = document.createElement('button')
-  copy.className = 'secondary'; copy.type = 'button'; copy.textContent = 'Copy'
-  copy.onclick = async () => {
-   const restoreCopy = window.setBusy(copy, 'Copying...'); if (!restoreCopy) return
-   try { await navigator.clipboard.writeText(d.key); copy.textContent = 'Copied' }
-   catch { copy.textContent = 'Select text to copy' }
-   setTimeout(restoreCopy, 1800)
+}</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('claudeDesktopConfigWindows',this)">Copy</button></div></div><div role="tabpanel" id="desktop-os-panel-macos" aria-labelledby="desktop-os-tab-macos" data-os-panel="macos" hidden><p>Add to ~/Library/Application Support/Claude/claude_desktop_config.json (Settings &gt; Developer &gt; Edit Config), replace &lt;new key&gt;, fully restart. Needs Node.js.</p><code id="claudeDesktopConfigMacos">{
+  "mcpServers": {
+    "ghanti": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://ghanti.pi4labs.xyz/mcp",
+        "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer &lt;new key&gt;" }
+    }
   }
-  out.append(label, code, ' ', copy)
-  window.loadApiKeys()
- } catch (e) { out.textContent = e.message } finally { restore() }
-})
-// Show the API keys section on its hash even with older dashboard.js.
-window.showApiKeysIfRouted = () => {
- if (location.hash !== '#api-keys') return
- if (document.body.classList.contains('setup-required')) return
- for (const id of ['settings','test','connect','callsList']) {
-  const el = document.getElementById(id); if (el) el.hidden = true
- }
- document.getElementById('api-keys').hidden = false
- document.querySelector('main h1').textContent = 'API keys'
- document.querySelectorAll('nav a').forEach(a => {
-  if (a.hash === '#api-keys') a.setAttribute('aria-current','page')
-  else a.removeAttribute('aria-current')
- })
- window.loadApiKeys()
-}
-window.addEventListener('hashchange', () => setTimeout(window.showApiKeysIfRouted, 0))
-// Clicking the sidebar link when the hash is already #api-keys fires no
-// hashchange, and a click before the profile loads still has the
-// setup-required gate on. Handle the click directly and retry until
-// the gate lifts, so the section always opens.
-document.querySelector('nav a[href="#api-keys"]')?.addEventListener('click', () => {
- let tries = 0
- const retry = () => {
-  window.showApiKeysIfRouted()
-  if (document.getElementById('api-keys').hidden && ++tries < 40) setTimeout(retry, 250)
- }
- setTimeout(retry, 0)
-})
-setTimeout(window.showApiKeysIfRouted, 0)
-document.getElementById('tourBtn')?.addEventListener('click', async (event) => {
- const restore = window.setBusy(event.currentTarget, 'Loading...'); if (!restore) return
- try { await window.startGhantiTour(true) } finally { restore() }
-})
-if (new URLSearchParams(location.search).get('tour') === '1') window.startGhantiTour(true)
-else window.startGhantiTour(false)
+}</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('claudeDesktopConfigMacos',this)">Copy</button></div></div><div role="tabpanel" id="desktop-os-panel-linux" aria-labelledby="desktop-os-tab-linux" data-os-panel="linux" hidden><p>Add to ~/.config/Claude/claude_desktop_config.json (Settings &gt; Developer &gt; Edit Config), replace &lt;new key&gt;, fully restart. Needs Node.js.</p><code id="claudeDesktopConfigLinux">{
+  "mcpServers": {
+    "ghanti": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://ghanti.pi4labs.xyz/mcp",
+        "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer &lt;new key&gt;" }
+    }
+  }
+}</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('claudeDesktopConfigLinux',this)">Copy</button></div></div></div><div role="tabpanel" id="connect-panel-codex" aria-labelledby="connect-tab-codex" data-client-panel="codex" hidden><p><strong>Codex</strong> — set GHANTI_PERSONAL_KEY in your environment, add to ~/.codex/config.toml, restart Codex:</p><code id="codexConfig">[mcp_servers.ghanti]
+url = "https://ghanti.pi4labs.xyz/mcp"
+bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('codexConfig',this)">Copy</button></div></div><div role="tabpanel" id="connect-panel-cursor" aria-labelledby="connect-tab-cursor" data-client-panel="cursor" hidden><p><strong>Cursor</strong> — add to ~/.cursor/mcp.json (all projects) or .cursor/mcp.json (one project), restart Cursor:</p><code id="cursorConfig">{
+  "mcpServers": {
+    "ghanti": {
+      "url": "https://ghanti.pi4labs.xyz/mcp",
+      "headers": { "Authorization": "Bearer ${env:GHANTI_PERSONAL_KEY}" }
+    }
+  }
+}</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('cursorConfig',this)">Copy</button></div></div><div role="tabpanel" id="connect-panel-generic" aria-labelledby="connect-tab-generic" data-client-panel="generic" hidden><p><strong>Any other MCP client</strong> — remote (streamable HTTP) server, same URL and header:</p><code id="genericConfig">{
+  "mcpServers": {
+    "ghanti": {
+      "type": "http",
+      "url": "https://ghanti.pi4labs.xyz/mcp",
+      "headers": { "Authorization": "Bearer ${GHANTI_PERSONAL_KEY}" }
+    }
+  }
+}</code><div class="actions"><button class="secondary" type="button" onclick="copyConnectBlock('genericConfig',this)">Copy</button></div></div>
+<p>Clients that cannot set Authorization can send X-API-Key: &lt;key&gt; instead.
+            Testing the local backend? Swap the URL for https://ghanti-dev.pi4labs.xyz/mcp while the
+            Cloudflare tunnel and local backend are running.</p>
+        </section>
+        <section class="integration">
+          <h3>Webhook URL</h3><code>POST https://ghanti.pi4labs.xyz/webhook/trigger</code>
+          <p>Send a summary and question to trigger a call. Header: Authorization: Bearer &lt;your key from API
+            keys&gt;.</p>
+        </section>
+      </div>
+      <section class="card" id="settings" hidden>
+        <h2>Owner</h2>
+        <p id="signedInAs" class="muted"></p>
+        <p id="setupHint">Enter your name and verify your phone number to open your dashboard. Already have a
+          verification code? Enter it below and press Verify number — no call needed.</p>
+        <label>Name<input id="name" placeholder="Name"></label><label>Phone number<input id="phone"
+            placeholder="+91XXXXXXXXXX"></label>
+        <div class="actions"><button id="callCodeBtn" type="button" onclick="requestVerificationCall()">Call me with a
+            code</button></div><label>Verification code<input id="otp" autocomplete="one-time-code"
+            maxlength="64"></label>
+        <div class="actions"><button id="verifyBtn" type="button"
+            onclick="verifyAction('settings/verify',{code:document.getElementById('otp').value,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})">Verify
+            number</button><button class="secondary" type="button" onclick="location.hash='api-keys'">API keys</button>
+        </div>
+        <p id="verificationResult" role="status"></p>
+        <p id="ownerStatus" class="muted"></p>
+      </section>
+      <section class="card" id="api-keys" hidden>
+        <h2>API keys</h2>
+        <p class="muted">Keys for your coding agent and webhooks. The full key is shown once when generated; only its
+          hash is stored. Deleting a key stops it on the next request.</p>
+        <div class="actions"><button type="button" id="generateApiKey">Generate agent key</button></div>
+        <p id="newApiKey" role="status"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Label</th>
+                <th>Created</th>
+                <th>Last used</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="apiKeysBody">
+              <tr>
+                <td colspan="6" class="empty">No API keys yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="apiKeysResult" role="status"></p>
+      </section>
+      <section class="card" id="test" hidden>
+        <h2>Test call</h2>
+        <label>Summary<input id="summary" placeholder="Summary"></label><label>Question<input id="question"
+            placeholder="Question"></label><label>Context (file snippet) <input id="context"
+            placeholder="Optional, for follow-up questions"></label>
+        <div class="actions"><button id="callBtn" onclick="testCall()">Call me</button><button id="sampleBtn"
+            class="secondary" onclick="hardcoded()">Use sample transcript</button></div>
+        <p id="envBadge" class="muted"></p>
+        <h3>Text test (no call)</h3><label>Conversation, one line each: You: ... / Assistant: ...<textarea id="simText"
+            rows="4" style="width:100%">You: What is written in app.py?
+You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank = wait for real coding agent)<input
+            id="simAnswer" placeholder="app.py has the FastAPI routes"></label>
+        <div class="actions"><button id="simBtn" class="secondary" onclick="simulate()">Run text test</button></div>
+        <div id="simOut" class="muted"></div>
+      </section>
+      <p id="feedback" role="status"></p>
+    </main>
+  </div>
+  <script src="vendor/driver/driver.js.iife.js"></script>
+  <script src="dashboard.js?v=connect-tabs-20261227-2340"></script>
+  <script>
+  // IIFE: inline names (verifyBusy etc.) must not collide with
+  // dashboard.js globals; a duplicate let killed this whole script
+  // and left Call me with a code dead with no network request.
+  (() => {
+    // Small Copy button under every Connect config block.
+    // Inline so it works even before dashboard.txt is renamed over
+    // dashboard.js; clipboard timeout so the button never hangs.
+    window.copyConnectBlock = async (id, btn) => {
+      const restore = window.setBusy ? window.setBusy(btn, 'Copying...') : null
+      try {
+        const text = document.getElementById(id).textContent
+        await Promise.race([navigator.clipboard.writeText(text),
+          new Promise((_, rej) => setTimeout(() => rej(Error('copy timeout')), 5000))])
+        btn.textContent = 'Copied'
+      } catch { btn.textContent = 'Select text to copy' }
+      setTimeout(() => { if (restore) restore(); else btn.textContent = 'Copy' }, 1800)
+    }
+    // If a code is already entered, Verify it instead of requesting a
+    // call, so code-only verification needs no phone call.
+    window.requestVerificationCall = () => {
+      const out = document.getElementById('verificationResult')
+      try {
+        if (typeof saveOwner !== 'function' || typeof verifyAction !== 'function')
+          throw new Error('Dashboard script did not load. Hard refresh (Ctrl+Shift+R), then try again.')
+        const code = document.getElementById('otp').value.trim()
+        out.textContent = code ? 'Verifying...' : 'Calling...'
+        if (code) return verifyAction('settings/verify', { code, owner_name: document.getElementById('name').value, owner_phone_number: document.getElementById('phone').value })
+        return saveOwner()
+      } catch (e) { out.textContent = e.message }
+    }
+    // Verification submit guard: one request at a time, buttons disabled
+    // while pending, success clears the code and opens the dashboard.
+    // Inline so it works even before dashboard.txt is renamed over
+    // dashboard.js; dashboard.js carries the same logic as source.
+    window.setBusy = window.setBusy || ((btn, pendingText) => {
+      if (!btn || btn.disabled) return null
+      const original = btn.innerHTML
+      btn.disabled = true; btn.setAttribute('aria-busy', 'true')
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + pendingText
+      return () => { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = original }
+    })
+    // Every inline request aborts (normal 30s) so no spinner hangs forever.
+    window.fetchWithTimeout = window.fetchWithTimeout || (async (url, options = {}, timeoutMs = 15000) => {
+      const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+      try { return await fetch(url, { ...options, signal: ctrl.signal }) }
+      catch (e) { throw Error(e.name === 'AbortError' ? 'Server is taking too long. Please try again.' : 'Could not reach the server. Please try again.') }
+      finally { clearTimeout(timer) }
+    })
+    // Inline verify is a fallback only: main dashboard.js has its own.
+    let verifyBusy = false
+    if (!window.ghantiMainLoaded) window.verifyAction = async (path, data) => {
+      if (verifyBusy) { document.getElementById('verificationResult').textContent = 'Already working, please wait...'; return }
+      verifyBusy = true
+      const out = document.getElementById('verificationResult')
+      const pending = path === 'settings/verify' ? 'Verifying...' : path === 'settings' ? 'Saving...' : 'Calling...'
+      const restores = ['verifyBtn', 'callCodeBtn'].map(id => window.setBusy(document.getElementById(id), pending)).filter(Boolean)
+      out.textContent = pending
+      try {
+        const result = await api(path, data)
+        out.textContent = result.message || result.key || 'Done.'
+        if (path === 'settings/verify' && result.verified) {
+          document.getElementById('otp').value = ''
+          const status = document.getElementById('ownerStatus')
+          if (status && result.owner_phone_masked) status.textContent = 'Saved ' + result.owner_phone_masked
+        }
+        await load(true)
+        if (path === 'settings/verify' && result.verified) {
+          out.textContent = result.message
+          location.hash = 'calls'
+        }
+      } catch (e) {
+        out.textContent = e.message
+      } finally {
+        verifyBusy = false
+        restores.forEach(restore => restore())
+      }
+    }
+    // Tour for everyone: sidebar Tour button and ?tour=1 always replay it.
+    // Auto-show once: setup tour if unverified, main tour handled by dashboard.js if verified.
+    // Inline because dashboard.txt cannot be renamed to dashboard.js by Muse.
+    window.startGhantiTour = async (force) => {
+      try {
+        const token = localStorage.ghanti_token
+        if (!token || !window.driver?.js?.driver) return false
+        let user = 'user'
+        try { user = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || user } catch { }
+        let p
+        if (window.loadGhantiSettings) p = await window.loadGhantiSettings()
+        else {
+          const r = await window.fetchWithTimeout('/api/settings', { headers: { Authorization: 'Bearer ' + token } }, 15000)
+          if (!r.ok) return false
+          p = await r.json()
+        }
+        const signedIn = document.getElementById('signedInAs')
+        if (signedIn && p.email) signedIn.textContent = 'Signed in as ' + p.email
+        const nameInput = document.getElementById('name')
+        if (nameInput && !nameInput.value && p.owner_name && !/^User-[0-9a-f]{5}$/.test(p.owner_name)) nameInput.value = p.owner_name
+        const ready = Boolean(p.owner_phone_set)
+        const key = (ready ? 'ghanti-tour-v1:' : 'ghanti-setup-tour-v1:') + user
+        if (!force && ready) return false // dashboard.js auto-shows main tour once; button/?tour=1 replay here
+        if (!force && localStorage.getItem(key)) return false
+        const go = hash => { if (location.hash !== hash) { history.replaceState(null, '', hash); dispatchEvent(new HashChangeEvent('hashchange')) } }
+        let steps
+        if (!ready) {
+          go('#settings')
+          document.getElementById('settings').hidden = false
+          steps = [
+            { element: '#name', popover: { title: 'Welcome to Ghanti', description: 'Enter your name first.' } },
+            { element: '#phone', popover: { title: 'Verify your phone', description: 'Enter your number, then Call me with a code. Already have a code? Skip the call, enter it below and press Verify number.' } },
+            { element: '#otp', popover: { title: 'Enter the code', description: 'Type the 6 digits you heard, then Verify number. Your dashboard opens after that.' } }
+          ]
+        } else {
+          steps = [['#calls', 'Call log', 'See who called and what happened.'], ['#conversations', 'Conversations', 'Open a call to read the conversation.'], ['#connect', 'Connect', 'Find the connection details for your coding agent or webhook.'], ['#api-keys', 'API keys', 'Generate a key for your agent here. Delete it and it stops working at once.']]
+            .map(([hash, title, description]) => ({ element: 'main h1', popover: { title, description }, onHighlightStarted: () => go(hash) }))
+        }
+        await new Promise(res => setTimeout(res, 350))
+        const tour = window.driver.js.driver({
+          showProgress: true, steps,
+          onDestroyStarted: (_e, _s, o) => { localStorage.setItem(key, '1'); o.driver.destroy() }
+        })
+        tour.drive()
+        return true
+      } catch { return false }
+    }
+    // API keys section: list (masked), generate (full key once), delete.
+    // Inline like the tour, so it works even before dashboard.txt is
+    // renamed over dashboard.js on the PC.
+    window.loadApiKeys = async (force) => {
+      const body = document.getElementById('apiKeysBody')
+      if (!body || !localStorage.ghanti_token) return
+      if (window.__apiKeysPromise) return window.__apiKeysPromise
+      if (!force && window.__apiKeysAt && Date.now() - window.__apiKeysAt < 5000) return
+      window.__apiKeysPromise = (async () => {
+        try {
+          const r = await window.fetchWithTimeout('/api/api-keys', { headers: { Authorization: 'Bearer ' + localStorage.ghanti_token } }, 30000)
+          if (r.status === 404) throw new Error('Backend is old (no API keys route). Restart the backend, then hard refresh.')
+          if (!r.ok) throw new Error('Could not load API keys.')
+          const keys = (await r.json()).keys || []
+          body.replaceChildren()
+          if (!keys.length) {
+            const tr = document.createElement('tr'), td = document.createElement('td')
+            td.colSpan = 6; td.className = 'empty'; td.textContent = 'No API keys yet.'
+            tr.append(td); body.append(tr); return
+          }
+          const when = t => t ? new Date(t * 1000).toLocaleString() : '—'
+          for (const k of keys) {
+            const tr = document.createElement('tr')
+            tr.innerHTML = '<td><code></code></td><td></td><td></td><td></td><td><span class="status-badge"></span></td><td></td>'
+            tr.querySelector('code').textContent = k.masked_key
+            tr.children[1].textContent = k.label || 'Agent key'
+            tr.children[2].textContent = when(k.created_at)
+            tr.children[3].textContent = when(k.last_used_at)
+            const badge = tr.querySelector('.status-badge')
+            badge.textContent = k.status
+            badge.classList.add(k.status === 'active' ? 'default' : 'failed')
+            if (k.status === 'active') {
+              const del = document.createElement('button')
+              del.className = 'secondary'; del.type = 'button'; del.textContent = 'Delete'
+              del.onclick = async () => {
+                if (!confirm('Delete this API key? It will stop working immediately.')) return
+                const restore = window.setBusy(del, 'Deleting...'); if (!restore) return
+                try {
+                  const res = await window.fetchWithTimeout('/api/api-keys/' + encodeURIComponent(k.id),
+                    { method: 'DELETE', headers: { Authorization: 'Bearer ' + localStorage.ghanti_token } }, 30000)
+                  document.getElementById('apiKeysResult').textContent =
+                    res.ok ? 'Key deleted. It no longer works.' : 'Delete failed.'
+                } catch (e) { document.getElementById('apiKeysResult').textContent = e.message || 'Delete failed.' }
+                finally { restore() }
+                window.loadApiKeys(true)
+              }
+              tr.children[5].append(del)
+            }
+            body.append(tr)
+          }
+        } catch (e) {
+          document.getElementById('apiKeysResult').textContent = e.message
+        } finally { window.__apiKeysAt = Date.now() }
+      })()
+      try { return await window.__apiKeysPromise } finally { window.__apiKeysPromise = null }
+    }
+    document.getElementById('generateApiKey')?.addEventListener('click', async (event) => {
+      const out = document.getElementById('newApiKey')
+      const restore = window.setBusy(event.currentTarget, 'Generating...'); if (!restore) return
+      try {
+        const r = await window.fetchWithTimeout('/api/api-keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.ghanti_token },
+          body: JSON.stringify({ label: 'Agent key' })
+        }, 30000)
+        const d = await r.json()
+        if (r.status === 404) throw new Error('Backend is old (no API keys route). Restart the backend, then hard refresh.')
+        if (!r.ok) throw new Error(d.detail || 'Could not generate key.')
+        out.replaceChildren()
+        const label = document.createElement('span')
+        label.textContent = 'Copy your new key now, it is shown once: '
+        const code = document.createElement('code'); code.textContent = d.key
+        const copy = document.createElement('button')
+        copy.className = 'secondary'; copy.type = 'button'; copy.textContent = 'Copy'
+        copy.onclick = async () => {
+          const restoreCopy = window.setBusy(copy, 'Copying...'); if (!restoreCopy) return
+          try { await Promise.race([navigator.clipboard.writeText(d.key), new Promise((_, rej) => setTimeout(() => rej(Error('copy timeout')), 5000))]); copy.textContent = 'Copied' }
+          catch { copy.textContent = 'Select text to copy' }
+          setTimeout(restoreCopy, 1800)
+        }
+        out.append(label, code, ' ', copy)
+        window.loadApiKeys(true)
+      } catch (e) { out.textContent = e.message } finally { restore() }
+    })
+    // Show the API keys section on its hash even with older dashboard.js.
+    window.showApiKeysIfRouted = () => {
+      if (location.hash !== '#api-keys') return
+      if (document.body.classList.contains('setup-required')) return
+      for (const id of ['settings', 'test', 'connect', 'callsList']) {
+        const el = document.getElementById(id); if (el) el.hidden = true
+      }
+      document.getElementById('api-keys').hidden = false
+      document.querySelector('main h1').textContent = 'API keys'
+      document.querySelectorAll('nav a').forEach(a => {
+        if (a.hash === '#api-keys') a.setAttribute('aria-current', 'page')
+        else a.removeAttribute('aria-current')
+      })
+      window.loadApiKeys()
+    }
+    window.addEventListener('hashchange', () => setTimeout(window.showApiKeysIfRouted, 0))
+    // Clicking the sidebar link when the hash is already #api-keys fires no
+    // hashchange, and a click before the profile loads still has the
+    // setup-required gate on. Handle the click directly and retry until
+    // the gate lifts, so the section always opens.
+    document.querySelector('nav a[href="#api-keys"]')?.addEventListener('click', () => {
+      let tries = 0
+      const retry = () => {
+        window.showApiKeysIfRouted()
+        if (document.getElementById('api-keys').hidden && ++tries < 40) setTimeout(retry, 250)
+      }
+      setTimeout(retry, 0)
+    })
+    setTimeout(window.showApiKeysIfRouted, 0)
+    document.getElementById('tourBtn')?.addEventListener('click', async (event) => {
+      const restore = window.setBusy(event.currentTarget, 'Loading...'); if (!restore) return
+      try { await window.startGhantiTour(true) } finally { restore() }
+    })
+    if (new URLSearchParams(location.search).get('tour') === '1') window.startGhantiTour(true)
+    else if (!window.ghantiMainLoaded) window.startGhantiTour(false)
+  })()
+  </script>
+
+<script>
+(function(){
+  function setupTabs(list, attr, panelAttr, storageKey, fallback){
+    if(!list) return;
+    var tabs=[].slice.call(list.querySelectorAll('[role="tab"]'));
+    function select(tab, focus){
+      tabs.forEach(function(t){
+        var on=t===tab;
+        t.setAttribute('aria-selected', on?'true':'false');
+        t.tabIndex=on?0:-1;
+        var panel=document.getElementById(t.getAttribute('aria-controls'));
+        if(panel) panel.hidden=!on;
+      });
+      try{localStorage.setItem(storageKey, tab.dataset[attr]);}catch(e){}
+      if(focus) tab.focus();
+    }
+    tabs.forEach(function(tab,i){
+      tab.addEventListener('click',function(){select(tab,false);});
+      tab.addEventListener('keydown',function(e){
+        var j=null;
+        if(e.key==='ArrowRight') j=(i+1)%tabs.length;
+        else if(e.key==='ArrowLeft') j=(i-1+tabs.length)%tabs.length;
+        else if(e.key==='Home') j=0;
+        else if(e.key==='End') j=tabs.length-1;
+        if(j!==null){e.preventDefault();select(tabs[j],true);}
+      });
+    });
+    var saved=null; try{saved=localStorage.getItem(storageKey);}catch(e){}
+    var initial=tabs.filter(function(t){return t.dataset[attr]===saved;})[0]
+      || tabs.filter(function(t){return t.dataset[attr]===fallback;})[0] || tabs[0];
+    if(initial) select(initial,false);
+    return select;
+  }
+  setupTabs(document.querySelector('[data-client-tablist]'),'client','clientPanel','ghantiConnectClient','claude-code');
+  var osFallback=/Mac/i.test(navigator.platform||'')?'macos':(/Linux/i.test(navigator.platform||'')?'linux':'windows');
+  document.querySelectorAll('[data-os-tablist]').forEach(function(list){
+    setupTabs(list,'os','osPanel','ghantiConnectOs',osFallback);
+  });
+})();
 </script>
-</body></html>
+</body>
 
-
+</html>

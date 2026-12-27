@@ -14,6 +14,7 @@ collapse(mobile.matches)
 mobile.onchange=()=>collapse(mobile.matches)
 menu.onclick=()=>collapse(!side.classList.contains('closed'))
 document.querySelectorAll('.integration').forEach((box,i)=>{
+ if(box.querySelector('#claudeInstall'))return // Claude block has its own copy button
  const code=box.querySelector('code')
  box.querySelector('h3').insertAdjacentHTML('afterbegin',icon(i?'Link2':'PanelLeft'))
  const btn=document.createElement('button')
@@ -21,7 +22,7 @@ document.querySelectorAll('.integration').forEach((box,i)=>{
  btn.innerHTML=icon('Copy')+'Copy'
  btn.onclick=async()=>{
  const restore=setBusy(btn,'Copying...');if(!restore)return
- try{await navigator.clipboard.writeText(code.textContent.replace(/^POST /,''));btn.textContent='Copied'}
+ try{await Promise.race([navigator.clipboard.writeText(code.textContent.replace(/^POST /,'')),new Promise((_,rej)=>setTimeout(()=>rej(Error('copy timeout')),5000))]);btn.textContent='Copied'}
  catch{btn.textContent='Select text to copy'}
  setTimeout(restore,1800)
  }
@@ -37,7 +38,33 @@ function setBusy(btn,pendingText){
  btn.innerHTML='<span class="spinner" aria-hidden="true"></span>'+pendingText
  return ()=>{btn.disabled=false;btn.removeAttribute('aria-busy');btn.innerHTML=original}
 }
+// Every request aborts: normal API 30s, call/text explicit longer max,
+// so no button can stay pending forever. Abort shows a clear error.
+async function fetchWithTimeout(url,options={},timeoutMs=30000){
+ const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),timeoutMs)
+ try{return await fetch(url,{...options,signal:ctrl.signal})}
+ catch(e){throw Error(e.name==='AbortError'?'Server is taking too long. Please try again.':'Could not reach the server. Please try again.')}
+ finally{clearTimeout(timer)}
+}
 let page,calls=null,settings={},sample=false,error=false
+// Marker: inline dashboard.html fallbacks only run when this main
+// script is missing/stale; otherwise both used to fetch settings.
+window.ghantiMainLoaded=true
+// Settings single-flight + 30s cache: dashboard load, inline tour and
+// any other caller share ONE /api/settings request (15s timeout).
+// No polling interval anywhere; mutations call load(true) to refresh.
+let settingsCache=null,settingsCacheAt=0,settingsPromise=null,loadPromise=null
+async function loadSettings(force=false){
+ if(settingsPromise){
+  if(!force)return settingsPromise
+  await settingsPromise.catch(()=>{}) // stale pre-mutation reply: refetch
+  return loadSettings(true)
+ }
+ if(!force&&settingsCache&&Date.now()-settingsCacheAt<30000)return settingsCache
+ settingsPromise=api('settings',null,15000).then(s=>{settingsCache=s;settingsCacheAt=Date.now();return s})
+ try{return await settingsPromise}finally{settingsPromise=null}
+}
+window.loadGhantiSettings=loadSettings
 let profileReady = false
 let tourShown = false
 let setupTourShown = false
@@ -121,6 +148,42 @@ function route(){
 }
 window.onhashchange=route
 let viewing=null
+
+// Trace logs: structured timeline (not a table). One renderer for the
+// Calls -> View trace and the text-test output, so both read the same.
+// Colour = step category; detail/time/step are set with textContent only.
+function traceCategory(step){
+ const s=String(step||'').toLowerCase()
+ if(/error|fail/.test(s))return 'error'
+ if(/sample/.test(s))return 'sample'
+ if(/tool_call|pending_question/.test(s))return 'tool'
+ if(/answer|user_response|tool_result/.test(s))return 'answer'
+ if(/done|transcript_saved|completed|success/.test(s))return 'done'
+ if(/trigger|call_record/.test(s))return 'trigger'
+ if(/sarvam|voice_agent|webhook|simulate_turn|call/.test(s))return 'call'
+ return 'sample'
+}
+function renderTrace(steps,emptyText){
+ const listEl=document.createElement('ol');listEl.className='trace-list'
+ const rows=Array.isArray(steps)?steps:[]
+ if(!rows.length){
+  const li=document.createElement('li');li.className='trace-item trace-sample'
+  li.innerHTML='<span class="trace-dot"></span><div class="trace-body"><p class="trace-detail"></p></div>'
+  li.querySelector('.trace-detail').textContent=emptyText||'No trace saved yet.'
+  listEl.append(li);return listEl
+ }
+ for(const t of rows){
+  const li=document.createElement('li')
+  li.className='trace-item trace-'+traceCategory(t.step)
+  li.innerHTML='<span class="trace-dot"></span><div class="trace-body"><div class="trace-meta"><span class="trace-chip"></span><time class="trace-time"></time></div><p class="trace-detail"></p></div>'
+  li.querySelector('.trace-chip').textContent=String(t.step||'step').replaceAll('_',' ')
+  li.querySelector('.trace-time').textContent=t.created_at?new Date(t.created_at*1000).toLocaleTimeString():''
+  li.querySelector('.trace-detail').textContent=t.detail||''
+  listEl.append(li)
+ }
+ return listEl
+}
+
 function renderChat(c,list){
  list.replaceChildren()
  const head=document.createElement('div');head.className='log-head'
@@ -148,13 +211,10 @@ function renderChat(c,list){
   chat.append(row)
  }
  list.append(head,title,chat)
- // Trace: real steps saved in DB (call_traces), same format as text test.
+ // Trace: real steps saved in DB (call_traces), structured timeline.
  const traceHead=document.createElement('div');traceHead.className='chat-title'
  traceHead.innerHTML='<b>Trace</b><small>Saved in DB, in order</small>'
- const traceBox=document.createElement('pre');traceBox.className='muted';traceBox.style.whiteSpace='pre-wrap'
- const steps=Array.isArray(c.trace)?c.trace:[]
- traceBox.textContent=steps.length?steps.map(t=>{const when=t.created_at?new Date(t.created_at*1000).toLocaleTimeString()+' ':'';return when+'['+t.step+'] '+t.detail}).join('\n'):'No trace saved for this call yet.'
- list.append(traceHead,traceBox)
+ list.append(traceHead,renderTrace(c.trace,'No trace saved for this call yet.'))
 }
 function render(){
  const list=$('callsList'),rows=[...(calls||[])]
@@ -185,29 +245,31 @@ function render(){
   tr.children[3].textContent=c.created_at?new Date(c.created_at*1000).toLocaleString():'â€”'
   tr.children[4].textContent=c.user_response||'â€”'
   const btn=tr.querySelector('.view')
-  btn.onclick=async()=>{const restore=setBusy(btn,'Loading...');if(!restore)return;viewing=c.id;try{const r=await fetch('/api/calls/'+encodeURIComponent(c.id),{headers:{Authorization:'Bearer '+localStorage.ghanti_token}});if(r.ok){const fresh=await r.json();const i=calls.findIndex(x=>String(x.id)===String(c.id));if(i>=0)calls[i]=fresh}}catch(e){}finally{restore()}render()}
+  btn.onclick=async()=>{const restore=setBusy(btn,'Loading...');if(!restore)return;viewing=c.id;try{const r=await fetchWithTimeout('/api/calls/'+encodeURIComponent(c.id),{headers:{Authorization:'Bearer '+localStorage.ghanti_token}},30000);if(r.ok){const fresh=await r.json();const i=calls.findIndex(x=>String(x.id)===String(c.id));if(i>=0)calls[i]=fresh}else throw Error('Could not load call.')}catch(e){$('feedback').textContent=e.message}finally{restore()}render()}
 
 
 
 
   const del=tr.querySelector('.delete')
-  del.onclick=async()=>{if(!confirm('Delete this call from the log? Its trace will also be deleted.'))return;const restore=setBusy(del,'Deleting...');if(!restore)return;try{const r=await fetch('/api/calls/'+encodeURIComponent(c.id),{method:'DELETE',headers:{Authorization:'Bearer '+localStorage.ghanti_token}});if(!r.ok)throw Error('Delete failed');calls=(calls||[]).filter(x=>String(x.id)!==String(c.id));if(String(viewing)===String(c.id))viewing=null;render()}catch(e){alert(e.message)}finally{restore()}}
+  del.onclick=async()=>{if(!confirm('Delete this call from the log? Its trace will also be deleted.'))return;const restore=setBusy(del,'Deleting...');if(!restore)return;try{const r=await fetchWithTimeout('/api/calls/'+encodeURIComponent(c.id),{method:'DELETE',headers:{Authorization:'Bearer '+localStorage.ghanti_token}},30000);if(!r.ok)throw Error('Delete failed');calls=(calls||[]).filter(x=>String(x.id)!==String(c.id));if(String(viewing)===String(c.id))viewing=null;render()}catch(e){alert(e.message)}finally{restore()}}
   body.append(tr)
  }
 }
-async function api(path,data){
- const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),60000)
- let r
- try{r=await fetch('/api/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.ghanti_token},body:data?JSON.stringify(data):undefined,signal:ctrl.signal})}
- catch(e){throw Error(e.name==='AbortError'?'Server is taking too long. Please try again.':'Could not reach the server. Please try again.')}
- finally{clearTimeout(timer)}
- const result=await r.json()
+async function api(path,data,timeoutMs=30000){
+ const r=await fetchWithTimeout('/api/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.ghanti_token},body:data?JSON.stringify(data):undefined},timeoutMs)
+ const result=await r.json().catch(()=>({}))
  if(!r.ok)throw Error(typeof result.detail==='string'?result.detail:'Check the entered values.')
  return result
 }
-async function load(){
+async function load(force=false){
+ if(loadPromise){
+  if(!force)return loadPromise
+  await loadPromise.catch(()=>{})
+  return load(true)
+ }
+ loadPromise=(async()=>{
  try{
- const s=await api('settings')
+ const s=await loadSettings(force)
  updateOnboarding(s)
  const rows=profileReady ? await api('calls') : []
  // Saved-number line updates even when nothing else changed, so a
@@ -216,20 +278,23 @@ async function load(){
  if(!error&&JSON.stringify([settings,calls])===JSON.stringify([s,rows]))return
  settings=s;calls=rows;error=false
  if($('signedInAs')&&s.email)$('signedInAs').textContent='Signed in as '+s.email
- $('limit').textContent='Demo limit: '+s.calls_used+' / '+s.demo_call_limit+' calls used'
  $('owner').textContent=s.owner_name||'Ghanti'
  document.querySelectorAll('.avatar').forEach(a=>a.textContent=$('owner').textContent.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())
  render()
  }catch{error=true;render()}
+ })()
+ try{return await loadPromise}finally{loadPromise=null}
 }
 async function send(id,path,data){
  const btn=$(id).querySelector('button')
- const restore=setBusy(btn,id==='settings'?'Saving...':'Calling...');if(!restore)return
+ // withBusy already disabled run buttons; setBusy would return null
+ // and silently drop the request (dead Call me, no network).
+ const restore=btn.disabled?()=>{}:setBusy(btn,id==='settings'?'Saving...':'Calling...');if(!restore)return
  $('feedback').textContent='Sending...'
  try{
- const r=await api(path,data)
+ const r=await api(path,data,path==='calls'?60000:30000)
  $('feedback').textContent=id==='settings'?'Owner saved.':'Call status Â· '+r.status.replaceAll('_',' ')
- await load()
+ await load(true)
  }catch(e){$('feedback').textContent=e.message}
  finally{restore()}
 }
@@ -237,19 +302,19 @@ async function send(id,path,data){
 // a second submit whose 400 overwrote the success message.
 let verifyBusy=false
 async function verifyAction(path, data){
- if(verifyBusy)return
+ if(verifyBusy){$('verificationResult').textContent='Already working, please wait...';return}
  verifyBusy=true
  const pending=path==='settings/verify'?'Verifying...':path==='settings'?'Saving...':'Calling...'
  const restores=['verifyBtn','callCodeBtn'].map(id=>setBusy($(id),pending)).filter(Boolean)
  $('verificationResult').textContent=pending
  try{
-  const result=await api(path,data)
+  const result=await api(path,data,path==='settings'?60000:30000)
   $('verificationResult').textContent=result.message||result.key||'Done.'
   if(path==='settings/verify'&&result.verified){
    $('otp').value=''
    if(result.owner_phone_masked)$('ownerStatus').textContent='Saved '+result.owner_phone_masked
   }
-  await load()
+  await load(true)
   if(path==='settings/verify'&&result.verified){
    $('verificationResult').textContent=result.message
    location.hash='calls'
@@ -260,7 +325,7 @@ async function verifyAction(path, data){
   restores.forEach(restore=>restore())
  }
 }
-function saveOwner(){const code=$('otp').value.trim();if(code)return verifyAction('settings/verify',{code,owner_name:$('name').value,owner_phone_number:$('phone').value});if(!$('name').value.trim()){$('name').focus();$('verificationResult').textContent='Enter your name first.';return}verifyAction('settings',{owner_name:$('name').value,owner_phone_number:$('phone').value})}
+function saveOwner(){const code=$('otp').value.trim();if(code)return verifyAction('settings/verify',{code,owner_name:$('name').value,owner_phone_number:$('phone').value});if(!$('name').value.trim()){$('name').focus();$('verificationResult').textContent='Enter your name first.';return}if(!$('phone').value.trim()){$('phone').focus();$('verificationResult').textContent='Enter your phone number first.';return}verifyAction('settings',{owner_name:$('name').value,owner_phone_number:$('phone').value})}
 
 // One call/test at a time: disable Call me / Sample / Run text test while
 // any is running locally, or while the call list shows a recent
@@ -281,10 +346,10 @@ async function withBusy(fn){
  localBusy=true;syncRunButtons()
  try{await fn()}finally{localBusy=false;syncRunButtons()}
 }
-function testCall(){withBusy(async()=>{await send('test','calls',{summary:$('summary').value,question:$('question').value,context:$('context').value,agent_name:'coding agent',source:'ui'});syncRunButtons();await load();syncRunButtons()})}
-fetch('/health').then(r=>r.json()).then(d=>{$('envBadge').textContent='Database: '+d.env+' ('+d.db+')'}).catch(()=>{})
+function testCall(){withBusy(async()=>{await send('test','calls',{summary:$('summary').value,question:$('question').value,context:$('context').value,agent_name:'coding agent',source:'ui'});syncRunButtons()})}
+fetchWithTimeout('/health',{},15000).then(r=>r.json()).then(d=>{$('envBadge').textContent='Database: '+d.env+' ('+d.db+')'}).catch(()=>{})
 document.getElementById('logout').onclick=()=>localStorage.removeItem('ghanti_token')
-fetch('/api/me',{headers:{Authorization:'Bearer '+(localStorage.ghanti_token||'')}}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.email&&$('signedInAs'))$('signedInAs').textContent='Signed in as '+d.email;if(!d||!d.link)return;const a=document.createElement('a');a.href=d.link.href;a.textContent=d.link.label;document.getElementById('navigation').insertBefore(a,document.getElementById('logout'))}).catch(()=>{})
-async function hardcoded(){await withBusy(async()=>{try{const d=await api('sample-call',{});$('feedback').textContent='Sample saved in DB: '+(d.env||'')+' ('+(d.db||'')+') call_id='+d.id;await load();location.hash='calls'}catch(e){$('feedback').textContent=e.message}}) }
-async function simulate(){await withBusy(async()=>{$('simOut').textContent='Running...';try{const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),90000);let r;try{r=await fetch('/api/simulate',{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.ghanti_token},body:JSON.stringify({summary:$('summary').value||'Login and dashboard done',question:$('question').value||'Deploy now?',context:$('context').value,conversation:$('simText').value,coding_agent_answer:$('simAnswer').value,wait_seconds:$('simAnswer').value?0:20})})}finally{clearTimeout(timer)}const d=await r.json();if(!r.ok)throw Error(d.detail||'Text test failed');let saved=d;try{const r2=await fetch('/api/calls/'+encodeURIComponent(d.call_id),{headers:{Authorization:'Bearer '+localStorage.ghanti_token}});if(r2.ok)saved=await r2.json()}catch(e){}$('simOut').textContent=((saved.trace||d.trace)||[]).map(t=>{const when=t.created_at?new Date(t.created_at*1000).toLocaleTimeString()+' ':'';return when+'['+t.step+'] '+t.detail}).join('\n')+'\n\nSaved in DB: '+(d.env||'')+' ('+(d.db||'')+') call_id='+d.call_id+'. See it later: Calls -> View -> Trace.' +'\n\nTool calls: '+JSON.stringify(d.tool_calls)+'\nYour reply to coding agent: '+(d.user_response||'(none)');await load()}catch(e){$('simOut').textContent='Failed: '+e.message}}) }
-route();load().then(syncRunButtons);setInterval(async()=>{await load();syncRunButtons()},5000)
+fetchWithTimeout('/api/me',{headers:{Authorization:'Bearer '+(localStorage.ghanti_token||'')}} ,15000).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.email&&$('signedInAs'))$('signedInAs').textContent='Signed in as '+d.email;if(!d||!d.link)return;const a=document.createElement('a');a.href=d.link.href;a.textContent=d.link.label;document.getElementById('navigation').insertBefore(a,document.getElementById('logout'))}).catch(()=>{})
+async function hardcoded(){await withBusy(async()=>{try{const d=await api('sample-call',{});$('feedback').textContent='Sample saved in DB: '+(d.env||'')+' ('+(d.db||'')+') call_id='+d.id;await load(true);location.hash='calls'}catch(e){$('feedback').textContent=e.message}}) }
+async function simulate(){await withBusy(async()=>{$('simOut').textContent='Running...';try{const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),45000);let r;try{r=await fetch('/api/simulate',{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.ghanti_token},body:JSON.stringify({summary:$('summary').value||'Login and dashboard done',question:$('question').value||'Deploy now?',context:$('context').value,conversation:$('simText').value,coding_agent_answer:$('simAnswer').value,wait_seconds:$('simAnswer').value?0:20})})}finally{clearTimeout(timer)}const d=await r.json();if(!r.ok)throw Error(d.detail||'Text test failed');let saved=d;try{const r2=await fetchWithTimeout('/api/calls/'+encodeURIComponent(d.call_id),{headers:{Authorization:'Bearer '+localStorage.ghanti_token}},30000);if(r2.ok)saved=await r2.json()}catch(e){}const simOut=$('simOut');simOut.replaceChildren(renderTrace(saved.trace||d.trace,'No trace saved for this text test.'));const simMeta=document.createElement('div');simMeta.className='trace-meta-note';simMeta.textContent='Saved in DB: '+(d.env||'')+' ('+(d.db||'')+') call_id='+d.call_id+'. See it later: Calls -> View -> Trace. Tool calls: '+JSON.stringify(d.tool_calls)+'. Your reply to coding agent: '+(d.user_response||'(none)');simOut.append(simMeta);await load(true)}catch(e){$('simOut').textContent='Failed: '+(e.name==='AbortError'?'Text test timed out (45s). Please try again.':e.message)}}) }
+route();load().then(syncRunButtons) // no polling: load once, refresh after actions

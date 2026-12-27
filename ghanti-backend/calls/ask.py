@@ -87,14 +87,14 @@ async def simulate(simulate_request: dict, owner: str):
     have a verified phone (tour/OTP setup complete), and a
     phone_number in the body cannot override it. Unverified owners
     get a clear 403 and no record is created. No Sarvam call is
-    placed, so the demo limit never moves.
+    placed.
     """
     profile = verification.profile(owner)
     phone_number = profile.get("owner_phone_number")
     requested = str(simulate_request.get("phone_number", "")).strip()
     if not phone_number or requested and requested != phone_number:
         raise HTTPException(403, "Verify your phone in Settings first. Text test uses the same verified destination as a real call; no call was placed.")
-    ensure_no_active_call()
+    ensure_no_active_call(owner)
     summary = str(simulate_request.get("summary", ""))
     question = str(simulate_request.get("question", ""))
     # How long to wait for a live coding-agent answer, capped at 25s.
@@ -123,12 +123,12 @@ async def simulate(simulate_request: dict, owner: str):
     save_call(call)
     # Same trace format as shown in the text-test result, but each step
     # is saved in the DB (call_traces) as it actually runs, so it can
-    # be seen later in Calls -> View. No real call, never counted.
+    # be seen later in Calls -> View. No real call is placed.
     store.add_trace(
         call["id"],
         "trigger_received",
         f"source=simulate summary={summary!r} question={question!r} "
-        f"turns={len(turns)}; verified destination ***{phone_number[-4:]}; text test, no real call, not counted",
+        f"turns={len(turns)}; verified destination ***{phone_number[-4:]}; text test, no real call",
     )
     store.add_trace(call["id"], "voice_agent", opening_line)
     store.add_trace(
@@ -246,9 +246,10 @@ async def ask_coding_agent(ask_request, x_api_key):
     # call currently ringing (status calling) is the live one. An
     # explicit id must be that active call: a finished or unknown
     # call never gets a pending question parked on it.
-    active_call_id = next(
-        (c["id"] for c in load_calls() if c.get("status") == "calling"), ""
-    )
+    calling_ids = [c["id"] for c in load_calls() if c.get("status") == "calling"]
+    # No call_id from Sarvam + several owners calling at once: never
+    # guess, that could park one owner's question on another's call.
+    active_call_id = calling_ids[0] if len(calling_ids) == 1 else ""
     requested_call_id = ask_request.get("call_id") or ask_request.get("ghanti_call_id") or ""
     if requested_call_id and requested_call_id != active_call_id:
         return {

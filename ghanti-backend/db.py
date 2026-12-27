@@ -23,7 +23,7 @@ What is stored where:
            label, created/last-used/revoked times. Auth hashes the
            presented key and looks for an active row on every request,
            so deleting/revoking a key stops it immediately (no cache).
-- kv       proper single values only (verification_calls_used counter).
+- kv       legacy single values only; no call counter or limit.
            Legacy verified-phone/agent-key rows are migrated into
            users/api_keys on open and deleted; no new phone writes here.
 - pending_questions one row per call: the owner's unanswered mid-call
@@ -435,7 +435,7 @@ def load_calls(owner_email=None):
     """Return calls as dicts, newest first, transcript decoded.
 
     With owner_email, only that user's calls (the dashboard/MCP
-    view). Without it, every call: internal use only (demo-limit
+    view). Without it, every call: internal use only (actual-call
     count, active-call guard, Sarvam webhook matching, admin
     console reads tables directly).
     """
@@ -631,6 +631,36 @@ def answer_pending_question(answer, call_id="", owner_email=None):
     connection.commit()
     connection.close()
     return get_pending_question(row[0])
+
+
+def settings_snapshot(owner):
+    """One connection for /api/settings: user + actual-call count.
+
+    Was ~4 Neon connections per request (profile, display name,
+    every call + trace just to count actual calls),
+    repeated every 5s by dashboard polling. No DDL here:
+    migrations run once at startup (init_database).
+    """
+    connection = _open_database()
+    try:
+        row = None
+        if owner:
+            row = connection.execute(
+                "SELECT email,name,phone_number FROM users WHERE lower(email)=?",
+                (str(owner).strip().lower(),),
+            ).fetchone()
+        actual = connection.execute(
+            "SELECT COUNT(*) FROM calls "
+            "WHERE attempt_id<>'' AND status<>'dry_run'"
+        ).fetchone()[0]
+    finally:
+        connection.close()
+    return {
+        "email": row[0] if row else (owner or ""),
+        "name": (row[1] or "") if row else "",
+        "phone_number": (row[2] or "") if row else "",
+        "calls_used": int(actual or 0),
+    }
 
 
 def get_user(email):
@@ -862,8 +892,8 @@ def get(key, default_value):
     """Read a single saved value by name from the kv table.
 
     Used by feature logic for owner settings.
-    Example: store.get("verification_calls_used", 0) returns the
-    saved counter, or 0 if none was saved yet. The short name is kept because
+    Example: store.get("example_key", 0) returns the saved value,
+    or 0 if none was saved yet. The short name is kept because
     callers already use it; think of it as "get_setting_value".
     """
     connection = _open_database()
@@ -875,7 +905,7 @@ def get(key, default_value):
 def set(key, value):
     """Save a single value by name into the kv table, as JSON.
 
-    Example: store.set("verification_calls_used", 3) saves the counter. The short
+    Example: store.set("example_key", 3) saves the value. The short
     name is kept because callers already use it; think of it as
     "set_setting_value".
     """

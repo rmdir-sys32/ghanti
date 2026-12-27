@@ -17,9 +17,11 @@ The flow for a coding agent:
 
 Run:  python mcp/server.py   (stdio transport, for Claude Code / Codex)
 Env:  GHANTI_URL (default http://localhost:8000),
-      GHANTI_PERSONAL_KEY = personal agent key from Settings
-      (GHANTI_API_KEY also read, for older setups). The key decides
-      whose calls these tools can create, read and answer.
+      GHANTI_PERSONAL_KEY = personal agent key (gh_...) generated
+      in the dashboard API keys section. Sent as
+      Authorization: Bearer <key>; the key decides whose calls
+      these tools can create, read and answer. A deleted key
+      fails with 401 on the next tool call.
 Tool names below are the public MCP interface: do not rename them.
 """
 
@@ -30,12 +32,28 @@ import httpx
 from mcp.server.fastmcp import FastMCP
 
 GHANTI_URL = os.getenv("GHANTI_URL", "http://localhost:8000").rstrip("/")
-_PERSONAL_KEY = os.getenv("GHANTI_PERSONAL_KEY") or os.getenv("GHANTI_API_KEY", "")
+_PERSONAL_KEY = os.getenv("GHANTI_PERSONAL_KEY", "")
 # Personal agent keys (gh_...) and JWTs go as Bearer; identity on the
 # backend resolves them to the owning account for every tool call.
 API_KEY_HEADERS = {"Authorization": "Bearer " + _PERSONAL_KEY} if _PERSONAL_KEY else {}
 
 mcp = FastMCP("ghanti")
+
+
+def _result(response):
+    """Return backend JSON, or raise with its detail (403/401/409).
+
+    raise_for_status alone hides why Ghanti refused (unverified
+    phone, revoked key, call already running); the coding agent
+    needs that sentence to tell the owner what to fix.
+    """
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail") or response.text
+        except Exception:
+            detail = response.text
+        raise RuntimeError(f"Ghanti {response.status_code}: {detail}")
+    return response.json()
 
 
 @mcp.tool()
@@ -65,8 +83,7 @@ def call_me(summary: str, question: str = "", context: str = "") -> dict:
         headers=API_KEY_HEADERS,
         timeout=30,
     )
-    response.raise_for_status()
-    return response.json()
+    return _result(response)
 
 
 @mcp.tool()
@@ -75,8 +92,7 @@ def get_call_result(call_id: str) -> dict:
     response = httpx.get(
         f"{GHANTI_URL}/api/calls/{call_id}", headers=API_KEY_HEADERS, timeout=30
     )
-    response.raise_for_status()
-    return response.json()
+    return _result(response)
 
 
 @mcp.tool()
@@ -115,8 +131,7 @@ def answer_question(answer: str, call_id: str = "") -> dict:
         headers=API_KEY_HEADERS,
         timeout=30,
     )
-    response.raise_for_status()
-    return response.json()
+    return _result(response)
 
 
 if __name__ == "__main__":

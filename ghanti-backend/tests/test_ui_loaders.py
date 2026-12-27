@@ -3,7 +3,10 @@ disabled until its response arrives (success, error or timeout)."""
 from pathlib import Path
 
 UI = Path(__file__).resolve().parents[2] / "ghanti-ui"
-DASH_JS = (UI / "dashboard.js").read_text(encoding="utf-8")
+# PC blocks Muse writing .js: dashboard.txt is the newest source,
+# renamed over dashboard.js by Alien. Test whichever is present.
+_src = UI / "dashboard.txt"
+DASH_JS = (_src if _src.exists() else UI / "dashboard.js").read_text(encoding="utf-8")
 DASH_HTML = (UI / "dashboard.html").read_text(encoding="utf-8")
 LOGIN = (UI / "login.html").read_text(encoding="utf-8")
 CSS = (UI / "dashboard.css").read_text(encoding="utf-8")
@@ -39,9 +42,26 @@ def test_login_signup_pending_and_duplicate_guard():
     assert "if(busy)return" in LOGIN
 
 
+def test_single_spinner_no_oat_duplicate():
+    # Oat adds [aria-busy=true]::before spinner; ours is .spinner element.
+    # Suppress Oat's everywhere so exactly one spinner shows, centred.
+    for source in (LOGIN, DASH_HTML, CSS):
+        assert 'button[aria-busy="true"]::before' in source
+        assert "content:none!important" in source
+        assert "justify-content:center" in source
+
+
 def test_timeouts_reenable_buttons():
-    # api() aborts at 60s, text test at 90s, login at 30s; finally restores.
-    assert "60000" in DASH_JS and "90000" in DASH_JS
-    assert "30000" in LOGIN
+    # Login 15s, normal API 30s, call 60s, text test 45s explicit max.
+    assert "15000" in LOGIN and "AbortError" in LOGIN
+    assert "fetchWithTimeout" in DASH_JS and "fetchWithTimeout" in DASH_HTML
+    assert "timeoutMs=30000" in DASH_JS
+    assert "60000" in DASH_JS and "45000" in DASH_JS
+    assert "90000" not in DASH_JS
+    # No bare fetch outside the timeout helper / simulate abort block.
+    assert DASH_JS.count("await fetch(") == 2
+    assert DASH_HTML.count("await fetch(") == 1
+    assert "Server is taking too long" in DASH_JS
+    assert "Server is taking too long" in DASH_HTML
     assert DASH_JS.count("finally") >= 4
     assert DASH_HTML.count("finally") >= 3

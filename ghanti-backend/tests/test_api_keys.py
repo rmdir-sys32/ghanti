@@ -282,7 +282,7 @@ def test_api_keys_sidebar_section_and_table():
         assert f"<th>{head}</th>" in html
     assert "No API keys yet." in html  # empty-state table always shown
     assert 'id="generateApiKey"' in html and "shown once" in html
-    assert "method:'DELETE'" in html  # delete action wired
+    assert "method: 'DELETE'" in html or "method:'DELETE'" in html  # delete action wired
     import config
     ui = config.ROOT.parent / "ghanti-ui"
     # PC keeps newer JS as dashboard.txt (rename blocked); repo has dashboard.js.

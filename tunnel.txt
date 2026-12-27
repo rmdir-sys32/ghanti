@@ -1,0 +1,8 @@
+@echo off
+rem Start the stable Cloudflare Tunnel to the local Ghanti backend.
+rem Rename this file to tunnel.bat once, then double-click it.
+rem Backend must already be running on port 8000.
+rem Public link: https://ghanti-dev.pi4labs.xyz/ui/login.html
+rem Stop with Ctrl+C. Steps: docs\tunnel-local-test.md
+"C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel run ghanti-dev
+pause

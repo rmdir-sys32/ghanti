@@ -108,7 +108,6 @@ def test_master_and_otp_save_columns_no_kv_write(isolated, monkeypatch):
         monkeypatch.setattr(v.config, name, "test")
     monkeypatch.setattr(v.config, "PUBLIC_BASE_URL",
                         "https://abc.ngrok-free.app")
-    monkeypatch.setattr(v.config, "DEMO_CALL_LIMIT", 0)
 
     async def dial(call, name):
         return {"attempt_id": "mock"}

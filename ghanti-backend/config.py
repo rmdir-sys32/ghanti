@@ -53,9 +53,6 @@ if not DATABASE_URL.startswith(("postgres://", "postgresql://")):
     )
 DATABASE_LABEL = "neon-postgres"
 
-# Safety cap on total demo calls, so testing cannot burn all credits.
-DEMO_CALL_LIMIT = int(os.getenv("DEMO_CALL_LIMIT", "7"))  # Day 1 credit guard
-
 # Sarvam Voice Agents: who we are and which voice agent places calls.
 # If these are empty, Ghanti runs in dry-run mode and no phone rings.
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "").strip().strip('"').strip("'")

@@ -10,6 +10,7 @@ that owner's calls; another user's call_id is a 404.
 
 import asyncio
 import time
+from urllib.parse import urlparse
 
 from calls.verification import mcp_owner
 import config
@@ -19,14 +20,36 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from schemas import CallRequest
 
+def _allowed_hosts_and_origins():
+    """Hosts/origins MCP may be reached on: live, local, tunnel.
+
+    The SDK checks the Host header exactly (no subdomain wildcards),
+    so a tunnel hostname only works if listed. PUBLIC_BASE_URL is
+    already the public address of this backend (VM, Cloudflare
+    Tunnel ghanti-dev, or the current ngrok URL), so its host is
+    allowed automatically; restart the backend after changing it.
+    """
+    hosts = ["ghanti.pi4labs.xyz", "ghanti-dev.pi4labs.xyz",
+             "localhost:*", "127.0.0.1:*", "testserver"]
+    origins = ["https://ghanti.pi4labs.xyz",
+               "https://ghanti-dev.pi4labs.xyz"]
+    public = urlparse(config.PUBLIC_BASE_URL)
+    if public.hostname and public.hostname not in hosts:
+        hosts.append(public.netloc)
+        origins.append(f"{public.scheme}://{public.netloc}")
+    return hosts, origins
+
+
+_hosts, _origins = _allowed_hosts_and_origins()
+
 # streamable_http_path="/" because app.py mounts this app at /mcp.
 mcp = FastMCP(
     "ghanti",
     streamable_http_path="/",
     stateless_http=True,
     transport_security=TransportSecuritySettings(
-        allowed_hosts=["ghanti.pi4labs.xyz", "localhost:*", "127.0.0.1:*", "testserver"],
-        allowed_origins=["https://ghanti.pi4labs.xyz"],
+        allowed_hosts=_hosts,
+        allowed_origins=_origins,
     ),
 )
 

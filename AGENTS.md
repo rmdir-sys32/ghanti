@@ -23,8 +23,8 @@ Instructions from Alien/Tabish for every agent working in this repo. Follow stri
 - Push/deploy ONLY when Alien explicitly says push/deploy. Local first, Alien reviews, then push.
 - When told to push: proper commit name + proper description.
 - Cheapest/free route always. Say the cost before spending credits or money.
-- Demo call limit: 7 actual Sarvam calls only (sample/simulate/dry-run do not count). Do not waste real calls; use sample/hardcoded transcript unless Alien says real call.
-- Place a real call only when the owner explicitly requests it. A request can fail, run in dry-run mode, or be blocked by an active call or the demo limit. Check the returned status before reporting success.
+- No demo/call limit. Do not waste real calls; use sample/hardcoded transcript unless Alien says real call.
+- Place a real call only when the owner explicitly requests it. A request can fail, run in dry-run mode, or be blocked by an active call. Check the returned status before reporting success.
 - Do not post publicly or reveal the idea without Alien's explicit go for that post.
 - Public name: Tabish (@tabishcodes), not Alien.
 - No video generation unless Alien explicitly asks.

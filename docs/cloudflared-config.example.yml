@@ -1,0 +1,15 @@
+# Cloudflare Tunnel config for Ghanti local testing.
+# Copy to C:\Users\mohdt\.cloudflared\config.yml and replace
+# <tunnel-id> with the ID printed by:
+#   cloudflared tunnel create ghanti-dev
+# The credentials .json it points to is a secret: never commit it.
+# Full steps: docs/tunnel-local-test.md
+tunnel: <tunnel-id>
+credentials-file: C:\Users\mohdt\.cloudflared\<tunnel-id>.json
+
+ingress:
+  # Stable public hostname -> local Ghanti backend on HackTop.
+  - hostname: ghanti-dev.pi4labs.xyz
+    service: http://localhost:8000
+  # Required catch-all: everything else is refused.
+  - service: http_status:404

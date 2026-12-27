@@ -1,5 +1,9 @@
 # Test local Ghanti with a stranger (ngrok)
 
+> Preferred now: stable Cloudflare Tunnel, docs/tunnel-local-test.md
+> (https://ghanti-dev.pi4labs.xyz, hostname never changes).
+> This ngrok flow stays as backup.
+
 No VM deploy needed. The stranger uses your PC backend through ngrok.
 UI uses relative API URLs, so the same pages work on any origin.
 
@@ -16,7 +20,7 @@ UI uses relative API URLs, so the same pages work on any origin.
 1. Open the link, Create account (name + email + password).
 2. Follow the tour to Settings.
 3. Enter name + phone with country code.
-4. Either "Call me with a code" (real call, counts toward demo limit)
+4. Either "Call me with a code" (real call)
    or the master code Alien gives you, then "Verify number" (no call).
 5. Try Call log, Conversations, Connect, API keys, text test.
 
@@ -32,8 +36,8 @@ UI uses relative API URLs, so the same pages work on any origin.
 
 ## Notes
 
-- Verification limits are per account + per phone. Your attempts do
-  not block the stranger. Master code bypasses all call limits.
+- No verification request limit and no demo/call limit. Your attempts do
+  not block the stranger. Master code needs no call.
 - Real Sarvam calls (including "Call me with a code"): the local
   backend needs the Sarvam env vars in `ghanti-backend/.env`
   (`SARVAM_API_KEY`, `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`,

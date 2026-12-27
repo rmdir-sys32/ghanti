@@ -52,14 +52,18 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://ghanti.pi4labs.xyz",
+        # Stable Cloudflare Tunnel to the local PC backend
+        # (docs/tunnel-local-test.md), replacing ngrok for stranger tests.
+        "https://ghanti-dev.pi4labs.xyz",
         "https://tryghanti.vercel.app",
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     ],
-    # Ngrok tunnels for local stranger testing (docs/ngrok-local-test.md):
-    # the dashboard itself uses relative URLs, so this only matters if a
-    # page on another origin calls this API through the tunnel.
-    allow_origin_regex=r"https://[a-z0-9-]+\.ngrok(-free)?\.(app|io)",
+    # Tunnel origins for local stranger testing (docs/tunnel-local-test.md):
+    # ngrok + Cloudflare quick tunnels. The dashboard itself uses relative
+    # URLs, so this only matters if a page on another origin calls this
+    # API through the tunnel.
+    allow_origin_regex=r"https://[a-z0-9-]+\.(ngrok(-free)?\.(app|io)|trycloudflare\.com)",
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
@@ -67,10 +71,12 @@ app.add_middleware(
 
 @app.middleware("http")
 async def require_mcp_api_key(request: Request, call_next):
-    """Guard /mcp with GHANTI_API_KEY when one is configured.
+    """Guard /mcp with the caller's personal agent key (or JWT).
 
-    Accepts X-API-Key or Authorization: Bearer <key>, so Codex can
-    send it either way. No key configured = open (local dev only).
+    Accepts Authorization: Bearer <gh_ key> (Codex
+    bearer_token_env_var) or X-API-Key: <gh_ key>. The key is
+    validated in api_keys on every request, so a deleted/revoked
+    key gets 401 on the very next MCP request. No key = 401.
     """
     if request.url.path.rstrip("/") == "/mcp":
         from calls import verification
@@ -78,7 +84,7 @@ async def require_mcp_api_key(request: Request, call_next):
         try:
             owner = verification.identity(request.headers.get("authorization") or request.headers.get("x-api-key", ""))
         except HTTPException:
-            return JSONResponse({"error":"Connect using your personal agent key from Settings."}, status_code=401)
+            return JSONResponse({"error":"Connect using your personal agent key from API keys: Authorization: Bearer <key> or X-API-Key: <key>."}, status_code=401)
         token = verification.mcp_owner.set(owner)
         try:
             return await call_next(request)
@@ -103,6 +109,9 @@ def health_check():
     missing = sarvam.missing_config()
     return {
         "ok": True,
+        # Build marker: proves which code the running process loaded.
+        # Absent/older value on /health = stale backend, restart it.
+        "build": "2026-12-27-no-demo-limit",
         "dry_run": bool(missing),
         # Names only, never values: absent/empty means real calls ring.
         "sarvam_missing": missing,

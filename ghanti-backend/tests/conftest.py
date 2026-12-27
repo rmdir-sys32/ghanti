@@ -8,7 +8,7 @@ app, this sets DATABASE_URL to either:
   (pip install -r requirements-test.txt; Linux/macOS).
 
 Run each test file in its own pytest process, as before: files share
-state within a file and the demo counter would bleed between files.
+state within a file and call counts would bleed between files.
 """
 import atexit
 import os

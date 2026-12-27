@@ -20,7 +20,7 @@ Notifications get ignored. Alarms get snoozed. A ringing phone does not.
 3. Ghanti places a real phone call using Sarvam Voice Agents, speaks the summary, and asks the question.
 4. Your spoken reply is captured and sent back to your system.
 
-Guards built in: verified owner number only, call limits, and a full call log with transcripts.
+Guards built in: verified owner number only and a full call log with transcripts.
 
 ## Repo layout
 
@@ -43,14 +43,98 @@ uvicorn app:app --port 8000
 ```
 Open http://localhost:8000 for the dashboard. Without Sarvam keys it runs in dry-run mode.
 
-## Connect Codex (remote MCP, no clone)
+## Connect your coding agent (remote MCP, no clone)
 
-Add to `~/.codex/config.toml`, restart Codex:
+Works with Claude Code, Claude Desktop, Codex, Cursor, and any MCP client that supports remote
+(streamable HTTP) servers. Generate a personal key in the dashboard **API keys**
+section, verify your phone, and set the key as the `GHANTI_PERSONAL_KEY`
+environment variable. Never paste the key into a shared config file.
+
+**Claude Code** — run once, then restart Claude Code.
+
+Windows (PowerShell):
+
+```powershell
+$env:GHANTI_PERSONAL_KEY="<new key>"
+claude mcp add --transport http ghanti https://ghanti.pi4labs.xyz/mcp --header "Authorization: Bearer $env:GHANTI_PERSONAL_KEY"
+```
+
+macOS (Terminal/zsh) and Linux (bash/zsh):
+
+```bash
+export GHANTI_PERSONAL_KEY="<new key>"
+claude mcp add --transport http ghanti https://ghanti.pi4labs.xyz/mcp --header "Authorization: Bearer $GHANTI_PERSONAL_KEY"
+```
+
+**Claude Desktop** — Customize > Connectors > Add > Add custom connector,
+name it Ghanti, paste `https://ghanti.pi4labs.xyz/mcp`. Under Request headers
+add `Authorization` with value `Bearer <new key>` (choose API key / No sign-in
+if asked, not OAuth). Then Connect and turn Ghanti on in the chat's Connectors
+menu. Claude connects from Anthropic's cloud, so the public URL works; a
+localhost URL would not.
+
+Fallback if your Claude Desktop has no custom-connector headers: add this to
+`claude_desktop_config.json` (Settings > Developer > Edit Config) —
+Windows `%APPDATA%\Claude\`, macOS `~/Library/Application Support/Claude/`,
+Linux `~/.config/Claude/` — replace `<new key>`, fully restart Claude Desktop.
+Needs Node.js; `mcp-remote` bridges to the same URL. Windows uses
+`"command": "cmd", "args": ["/c", "npx", ...]`; macOS/Linux use
+`"command": "npx", "args": ["-y", "mcp-remote", ...]`:
+
+```json
+{
+  "mcpServers": {
+    "ghanti": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "mcp-remote", "https://ghanti.pi4labs.xyz/mcp",
+        "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <new key>" }
+    }
+  }
+}
+```
+
+**Codex** — add to `~/.codex/config.toml`, restart Codex:
 
 ```toml
 [mcp_servers.ghanti]
 url = "https://ghanti.pi4labs.xyz/mcp"
-http_headers = { "X-API-Key" = "YOUR_GHANTI_API_KEY" }
+bearer_token_env_var = "GHANTI_PERSONAL_KEY"
 ```
 
-Tools: `call_me`, `wait_for_result`, `answer_question`. Tell your agent: "call me after you are done, stay in the wait_for_result loop, answer my mid-call questions." Local stdio fallback: `python ghanti-backend/mcp/server.py` with `GHANTI_URL` set.
+**Cursor** — add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json`
+(one project), restart Cursor:
+
+```json
+{
+  "mcpServers": {
+    "ghanti": {
+      "url": "https://ghanti.pi4labs.xyz/mcp",
+      "headers": { "Authorization": "Bearer ${env:GHANTI_PERSONAL_KEY}" }
+    }
+  }
+}
+```
+
+**Any other MCP client** — remote HTTP server, same URL and header:
+
+```json
+{
+  "mcpServers": {
+    "ghanti": {
+      "type": "http",
+      "url": "https://ghanti.pi4labs.xyz/mcp",
+      "headers": { "Authorization": "Bearer ${GHANTI_PERSONAL_KEY}" }
+    }
+  }
+}
+```
+
+Clients that cannot set `Authorization` can send `X-API-Key: <key>` instead.
+Testing the local backend? Swap the URL for `https://ghanti-dev.pi4labs.xyz/mcp`
+while the Cloudflare tunnel and local backend are running.
+
+Tools: `call_me`, `wait_for_result`, `answer_question`, `get_call_result`. Tell
+your agent: "call me after you are done, stay in the wait_for_result loop, answer
+my mid-call questions." Local stdio fallback: `python ghanti-backend/mcp/server.py`
+with `GHANTI_URL` and `GHANTI_PERSONAL_KEY` set.

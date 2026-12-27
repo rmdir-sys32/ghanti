@@ -78,7 +78,9 @@ def identity(header):
     no in-memory cache, so a key the user deletes/revokes in the
     dashboard fails on the very next MCP/webhook/API request.
     """
-    token = (header or "").removeprefix("Bearer ").strip()
+    token = (header or "").strip()
+    if token[:7].lower() == "bearer ":
+        token = token[7:].strip()
     if token.startswith("gh_"):
         owner = db.authenticate_api_key(token)
         if owner:
@@ -145,10 +147,7 @@ def display_name(owner):
 
 async def start(owner, name, phone):
     name, phone = _validate_owner(name or signup_name(owner), phone)
-    from calls.logic import actual_calls_used
     async with lock:
-        if config.DEMO_CALL_LIMIT and actual_calls_used() + sum(not item["ready"] for item in pending.values()) >= config.DEMO_CALL_LIMIT:
-            raise HTTPException(429, "Demo call limit reached.")
         now = time.monotonic()
         for old_owner in list(pending):
             if pending[old_owner]["expires"] <= now:
@@ -197,7 +196,6 @@ async def start(owner, name, phone):
         else:
             detail = "Verification call unavailable: could not reach Sarvam. Number not saved."
         raise HTTPException(503, detail + " Try again, or verify with the master code.")
-    db.set("verification_calls_used", db.get("verification_calls_used", 0) + 1)
     challenge["ready"] = True
     return {"message":"Enter the six digits spoken on the call. This number has not been saved."}
 
@@ -207,7 +205,7 @@ async def confirm(owner, code, name="", phone=""):
 
     Master path needs the name + phone from Settings (or the pending
     challenge's pair), saves the verified destination, and never
-    touches Sarvam or the demo-call counter.
+    touches Sarvam.
     """
     # Spoken codes are often typed with spaces; master code may
     # contain '#'. Normalise whitespace only, never other characters.
@@ -218,8 +216,8 @@ async def confirm(owner, code, name="", phone=""):
         if c and time.monotonic() >= c["expires"]:
             pending.pop(owner, None)
             c = None
-        # Master code first: it places no call, so verification-call,
-        # demo-call and failed-confirm limits must never block it.
+        # Master code first: it places no call, so the failed-confirm
+        # guard must never block it.
         # Wrong guesses still fall through to the rate limit below.
         if _is_master_code(code):
             clean_name, clean_phone = _validate_owner(

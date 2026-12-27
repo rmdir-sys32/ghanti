@@ -65,15 +65,41 @@ def test_dashboard_hides_admin_and_has_logout():
     assert "admin" not in html.lower() and "console" not in html.lower()
     assert 'id="logout"' in html and "Logout" in html and "removeItem" in js
     assert c.get("/ui/console.html").status_code==200
-def test_demo_limit_counts_actual_calls_only():
-    before=c.get("/api/settings").json()["calls_used"]
+def test_calls_used_counts_actual_calls_only_no_limit():
+    settings=c.get("/api/settings").json()
+    assert "demo_call_limit" not in settings
+    before=settings["calls_used"]
     c.post("/api/sample-call")
     c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"})
     assert c.get("/api/settings").json()["calls_used"]==before
+
+def test_no_demo_limit_many_mocked_calls():
+    # More than the old 7-call cap, Sarvam mocked: none blocked.
+    from calls import logic
+    seed_verified()
+    dials=[]
+    async def fake_place(call, owner_name):
+        dials.append(call["id"])
+        return {"attempt_id":f"attempt-no-limit-{len(dials)}"}
+    original=logic.place_sarvam_call; logic.place_sarvam_call=fake_place
+    try:
+        before=c.get("/api/settings").json()["calls_used"]
+        for i in range(10):
+            r=c.post("/api/calls",json={"summary":f"mocked {i}","question":"ok?","source":"ui"})
+            assert r.status_code==200, r.text
+            d=r.json()
+            assert "demo_limit_checked" not in [t["step"] for t in d["trace"]]
+            # Complete it so the one-active-call guard clears.
+            c.post("/webhook/sarvam",json={"attempt_id":d["attempt_id"],"status":"completed","duration":"1","final_agent_variables":{"user_response":"Yes"},"interaction_transcript":[]})
+        assert len(dials)==10
+        assert c.get("/api/settings").json()["calls_used"]==before+10
+    finally:
+        logic.place_sarvam_call=original
 def test_neon_only_dev_prod_branches():
     # Neon only: health says env label + neon-postgres, no SQLite file.
     health = c.get("/health").json()
     assert health["env"] in ("dev", "prod") and health["db"] == "neon-postgres"
+    assert health["build"] == "2026-12-27-no-demo-limit"
     import config
     assert config.DATABASE_LABEL == "neon-postgres"
     assert not hasattr(config, "DATABASE_PATH")
@@ -118,8 +144,8 @@ def test_real_call_path_trace_with_mocked_sarvam(monkeypatch=None):
         before=c.get("/api/settings").json()["calls_used"]
         d=c.post("/api/calls",json={"summary":"mocked real path","question":"ok?","source":"ui"}).json()
         steps=[t["step"] for t in d["trace"]]
-        assert steps==["trigger_received","demo_limit_checked","call_record_saved","sarvam_outbound_request","sarvam_outbound_response","call_record_updated"], steps
-        assert "attempt-test-1" in d["trace"][4]["detail"]
+        assert steps==["trigger_received","call_record_saved","sarvam_outbound_request","sarvam_outbound_response","call_record_updated"], steps
+        assert "attempt-test-1" in d["trace"][3]["detail"]
         assert "+919999999999" not in " ".join(t["detail"] for t in d["trace"])  # phone masked
         # Actual placed call counts (+1); sample/simulate after it do not
         assert c.get("/api/settings").json()["calls_used"]==before+1
@@ -154,7 +180,7 @@ def test_no_second_call_or_test_while_one_running():
     seed_verified()
     import time, db
     from calls.logic import load_calls, save_call
-    active={"id":"active-test-1","created_at":int(time.time()),"status":"calling","summary":"running","question":"ok?","agent_name":"coding agent","source":"ui","context":"","phone_number":"","attempt_id":"a1","user_response":"","transcript":[],"error":"","duration":""}
+    active={"id":"active-test-1","owner_email":test_owner,"created_at":int(time.time()),"status":"calling","summary":"running","question":"ok?","agent_name":"coding agent","source":"ui","context":"","phone_number":"","attempt_id":"a1","user_response":"","transcript":[],"error":"","duration":""}
     save_call(active)
     try:
         for path,body in [("/api/sample-call",None),("/api/simulate",{"summary":"x","question":"y?","conversation":"You: yes"}),("/api/calls",{"summary":"x","question":"y?"})]:
@@ -275,8 +301,8 @@ def test_neon_postgres_sql_translation():
         "INSERT OR IGNORE INTO users VALUES (?,?,?)")
     assert "ON CONFLICT (k) DO UPDATE" in t("INSERT OR REPLACE INTO kv VALUES (?,?)")
 
-def test_text_test_requires_verified_destination_no_demo_call():
-    # Unverified: clear 403, no record, no demo call consumed.
+def test_text_test_requires_verified_destination_no_call():
+    # Unverified: clear 403, no record, no call placed.
     unverified = {"Authorization":"Bearer "+make_jwt("unverified-text@example.com")}
     before = c.get("/api/settings").json()["calls_used"]
     calls_before = len(c.get("/api/calls").json())
@@ -288,7 +314,7 @@ def test_text_test_requires_verified_destination_no_demo_call():
     # No identity at all: 401, same as other authenticated routes.
     assert TestClient(app.app).post("/api/simulate", json={"summary":"x"}).status_code == 401
     assert len(c.get("/api/calls").json()) == calls_before
-    # Verified (mocked OTP, seed_verified): works, demo limit unchanged.
+    # Verified (mocked OTP, seed_verified): works, actual-call count unchanged.
     d = c.post("/api/simulate", json={"summary":"x","question":"y?","conversation":"You: yes"}).json()
     assert d["ok"] and "verified destination ***9999" in d["trace"][0]["detail"]
     assert c.get("/api/settings").json()["calls_used"] == before
