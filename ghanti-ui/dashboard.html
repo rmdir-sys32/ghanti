@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ghanti Dashboard</title>
   <link rel="icon" href="/ui/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="dashboard.css?v=connect-tabs-20261227-2340">
+  <link rel="stylesheet" href="dashboard.css?v=connect-fix-20261227-2358">
   <link rel="stylesheet" href="vendor/driver/driver.css">
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
   <style>
@@ -324,11 +324,15 @@
       color: #595961
     }
   
-    .connect-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 10px}
-    .connect-tabs [role=tab]{border:1px solid var(--border,#ddd);background:var(--surface,#fff);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit}
+    .connect-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 12px}
+    .connect-tabs [role=tab]{border:1px solid #d8d8de;background:#fff;color:#17171c;border-radius:999px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:600;line-height:1.2;box-shadow:none}
+    .connect-tabs [role=tab]:hover{background:#f6f6f8;color:#17171c}
     .connect-tabs [role=tab][aria-selected=true]{background:#dd0426;border-color:#dd0426;color:#fff}
     .connect-tabs [role=tab]:focus-visible{outline:2px solid #dd0426;outline-offset:2px}
-    .connect-os-tabs [role=tab]{padding:4px 10px;font-size:.9em}
+    .connect-os-tabs [role=tab]{padding:5px 12px;font-size:.9em}
+    #connect code{display:block;max-width:100%;box-sizing:border-box;margin:10px 0;padding:14px 16px;background:#f6f6f8;border:1px solid #ececf0;border-radius:12px;color:#17171c;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:auto}
+    #connect [role=tabpanel] p{margin:10px 0;line-height:1.55}
+    #connect .actions{margin:8px 0 14px}
 </style>
 </head>
 
@@ -539,7 +543,7 @@ You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank
     </main>
   </div>
   <script src="vendor/driver/driver.js.iife.js"></script>
-  <script src="dashboard.js?v=connect-tabs-20261227-2340"></script>
+  <script src="dashboard.js?v=connect-fix-20261227-2358"></script>
   <script>
   // IIFE: inline names (verifyBusy etc.) must not collide with
   // dashboard.js globals; a duplicate let killed this whole script

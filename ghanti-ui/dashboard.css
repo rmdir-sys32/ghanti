@@ -241,3 +241,12 @@ button[aria-busy="true"]::before{content:none!important;display:none!important}b
 .trace-done .trace-dot{background:#1a9e54}.trace-done .trace-body{border-left-color:#1a9e54}.trace-done .trace-chip{background:#e0f7e8;color:#0e6b38}
 .trace-error .trace-dot{background:#d60426}.trace-error .trace-body{border-left-color:#d60426;background:#fff5f6}.trace-error .trace-chip{background:#ffd9df;color:#a10220}
 .trace-sample .trace-dot{background:#8e8e93}.trace-sample .trace-body{border-left-color:#c7c7cc}.trace-sample .trace-chip{background:#f1f1f4;color:#595961}
+
+/* Connect tabs fix */
+.connect-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 12px}
+.connect-tabs [role=tab]{border:1px solid #d8d8de;background:#fff;color:#17171c;border-radius:999px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:600;line-height:1.2;box-shadow:none}
+.connect-tabs [role=tab]:hover{background:#f6f6f8;color:#17171c}
+.connect-tabs [role=tab][aria-selected=true]{background:#dd0426;border-color:#dd0426;color:#fff}
+#connect code{display:block;max-width:100%;box-sizing:border-box;margin:10px 0;padding:14px 16px;background:#f6f6f8;border:1px solid #ececf0;border-radius:12px;color:#17171c;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:auto}
+#connect [role=tabpanel] p{margin:10px 0;line-height:1.55}
+#connect .actions{margin:8px 0 14px}
