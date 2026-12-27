@@ -1,4 +1,4 @@
-"""Remote MCP server: coding agents connect over HTTP, no clone/install.
+"""Ghanti remote MCP server: coding agents connect over HTTP, no clone/install.
 
 Codex / Claude Code point at https://ghanti.pi4labs.xyz/mcp
 (streamable HTTP). Tools are the same as mcp/server.py (stdio), but
@@ -44,7 +44,8 @@ _hosts, _origins = _allowed_hosts_and_origins()
 
 # streamable_http_path="/" because app.py mounts this app at /mcp.
 mcp = FastMCP(
-    "ghanti",
+    "Ghanti",
+    instructions="Ghanti rings the owner's phone with a spoken summary and question, then returns their spoken reply.",
     streamable_http_path="/",
     stateless_http=True,
     transport_security=TransportSecuritySettings(

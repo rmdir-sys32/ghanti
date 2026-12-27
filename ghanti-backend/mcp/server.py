@@ -37,7 +37,10 @@ _PERSONAL_KEY = os.getenv("GHANTI_PERSONAL_KEY", "")
 # backend resolves them to the owning account for every tool call.
 API_KEY_HEADERS = {"Authorization": "Bearer " + _PERSONAL_KEY} if _PERSONAL_KEY else {}
 
-mcp = FastMCP("ghanti")
+mcp = FastMCP(
+    "Ghanti",
+    instructions="Ghanti rings the owner's phone with a spoken summary and question, then returns their spoken reply.",
+)
 
 
 def _result(response):

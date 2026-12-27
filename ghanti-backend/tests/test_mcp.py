@@ -74,6 +74,7 @@ def test_remote_mcp_header_variants_and_revoked_key():
                     {"X-API-Key": key}):
         r = _mcp_post(headers)
         assert r.status_code == 200, (headers.keys(), r.text)
+        assert '"name":"Ghanti"' in r.text.replace(" ", "")
         assert v.identity(list(headers.values())[0]) == "mcp-headers@example.com"
     # No key / wrong key: 401 before any tool runs.
     assert _mcp_post({}).status_code == 401
