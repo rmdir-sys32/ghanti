@@ -3,13 +3,15 @@
 Codex / Claude Code point at https://ghanti.pi4labs.xyz/mcp
 (streamable HTTP). Tools are the same as mcp/server.py (stdio), but
 call the backend logic directly in-process instead of over HTTP.
-Auth: if GHANTI_API_KEY is set, requests must send it as X-API-Key
-(or Authorization: Bearer <key>); checked in app.py middleware.
+Auth: personal agent key (or JWT) as X-API-Key / Bearer, checked in
+app.py middleware, which sets mcp_owner. Every tool only touches
+that owner's calls; another user's call_id is a 404.
 """
 
 import asyncio
 import time
 
+from calls.verification import mcp_owner
 import config
 from calls import ask as ask_service
 from calls import logic as call_service
@@ -43,14 +45,14 @@ async def call_me(summary: str, question: str = "", context: str = "") -> dict:
     return await call_service.trigger_call(
         CallRequest(summary=summary, question=question, context=context,
                     source="mcp", agent_name="coding agent"),
-        config.GHANTI_API_KEY,
+        mcp_owner.get(),
     )
 
 
 @mcp.tool()
 def get_call_result(call_id: str) -> dict:
-    """Get status, spoken reply, and transcript of a Ghanti call."""
-    return call_service.get_call(call_id)
+    """Get status, spoken reply, and transcript of your Ghanti call."""
+    return call_service.get_call(call_id, mcp_owner.get())
 
 
 @mcp.tool()
@@ -62,7 +64,7 @@ async def wait_for_result(call_id: str, timeout_seconds: int = 20) -> dict:
     """
     deadline = time.time() + max(1, min(timeout_seconds, 25))
     while True:
-        result = call_service.get_call(call_id)
+        result = call_service.get_call(call_id, mcp_owner.get())
         if result.get("pending_question"):
             return result
         if result.get("status") in ("completed", "failed", "dry_run") or result.get("user_response"):
@@ -79,5 +81,5 @@ def answer_question(answer: str, call_id: str = "") -> dict:
     Keep answer short and spoken-friendly.
     """
     return ask_service.answer_question(
-        {"answer": answer, "call_id": call_id}, config.GHANTI_API_KEY
+        {"answer": answer, "call_id": call_id}, mcp_owner.get()
     )

@@ -2,6 +2,14 @@
 Read bottom for pending. Only Completed / Progress.
 
 ## Completed
+- Local: API keys sidebar section + persistent api_keys table (hash only, masked in table, full key shown once, tied to stable users.id; legacy kv keys migrated); validation hashes presented key and checks active row every request with no cache, so delete/revoke stops MCP/webhook/text-test/answer immediately with 401; per-user JWT-only list/generate/delete, last_used_at stamped; POST /api/api-keys route-registration regression test (authenticated generates, unauthenticated 401 not 404), /api/settings api_keys flag + dashboard 404 message expose a stale backend process (restart + hard refresh). Sidebar click opens section even with stale dashboard.js / setup gate timing (inline click + retry, headless proof). Pushed, deploy pending.
+- Local: call log isolated per user (calls.owner_email; list/detail/delete/sample/text-test/answer identity + owner filter, other user's call 404; MCP get/wait/answer owner-enforced; legacy rows backfill to first configured admin else hidden, console sees all); Settings shows read-only Signed in as <email>. Local only, deploy pending.
+- Local: authenticated Sarvam voice OTP, per-account verified destination and personal agent keys. Pending verification lives in memory on one worker.
+- Local: master verification code in Settings (name + phone + code) verifies with no Sarvam call and bypasses verification-call, demo-call and failed-confirm limits (checked first in confirm; wrong guesses still rate-limited; Settings verifies instead of requesting a call when a code is entered), also with pending OTP and empty saved name; salted hash only; /api/settings returns master_verification flag (absent = stale backend process, restart it). User confirmed master code working 2026-12-27.
+- Local: signup Name field saved per user (users.name), used as dashboard display name, Settings prefill and Sarvam user_name; fallback User-<last5> from email hash only when no saved name.
+- Dashboard opens Settings until the owner name and verified phone are saved. Driver.js tour starts at verification for new signup (name -> phone/code -> OTP), then Call log -> Conversations -> Connect after verified; each tour once per account in each browser; sidebar Tour button + ?tour=1 replay anytime for all users (setup if unverified, main if verified), signup redirects ?tour=1#settings, all sidebar icons Phosphor; landing root reroutes signed-in users to /ui/dashboard.html, signed out stays. Local only.
+- Updated AGENTS.md for Neon, SQLite fallback, live MCP calls and documentation updates on every repo change.
+- Real call verified after the 422 fix. The phone rang, the agent answered a follow-up about app.py on the same call, and MCP returned the response.
 - Waitlist landing live, signup storage
 - UI landing copy, dashboard, login pages
 - Neon Postgres live (production branch): DATABASE_URL backend, SQLite fallback, VM data migrated (calls 2, users 3, waitlist 6, traces 21), health db neon-postgres; two SQLite DBs (dev/prod) remain fallback, swap GHANTI_ENV in .env + restart
@@ -16,12 +24,12 @@ Read bottom for pending. Only Completed / Progress.
 - MCP call_me context: coding agent preloads file snippet/diff/error, voice agent answers follow-ups from it
 - Live mid-call question backend: /api/ask waits, MCP answer_question replies on same call
 - MCP wait_for_result loop: coding agent handles pending_question, then final reply + transcript
-- Text test mode (/api/simulate): typed conversation, tool-call trace, coding agent via wait_for_result/answer_question, no phone call, demo limit not counted
+- Text test mode (/api/simulate): typed conversation, tool-call trace, coding agent via wait_for_result/answer_question, no phone call, demo limit not counted; requires verified phone like a real call (unverified/override = 403), mocked verification in tests
 - Waitlist table (all 6 Blob rows imported, duplicates kept) + form dual-writes Blob and backend DB + super admin console (hidden from normal users, logout, full-width readable tables)
 - Real trace saved in DB (call_traces): every executed step with timestamp, text test + real call, shown in Calls View Trace, demo limit actual Sarvam calls only
 - One call/test at a time: buttons disabled while running, backend 409 on duplicate sample/simulate/call, stale expiry
 - Jerry-rigs cleared in touched flow: old ghanti.db + seed code removed, dashboard.js single source, per-call pending_questions table, no silent truncation, full UUIDs, legacy event column dropped, save_call upsert
-- Permanent backend tests: tests/test_app.py, 24 passing
+- Permanent backend tests: tests/test_app.py + tests/test_phone_verification.py + tests/test_api_keys.py, 38 passing
 - Latest backend+UI deployed to VM ghanti.pi4labs.xyz, GHANTI_ENV=prod, ask_coding_agent API tool committed in Sarvam agent v2 (answer field, 30s wait)
 - Sarvam 422 outbound fix: https PUBLIC_BASE_URL, app_version 2, undefined context variable removed, Sarvam error body kept in trace, mock 422 test
 - Sarvam Checkpoint 1 + Checkpoint 2 forms done; products Voice Agents + Bulbul + Saaras (1.05B model, not 105B)
@@ -32,7 +40,8 @@ Read bottom for pending. Only Completed / Progress.
 - Console loads database once on page load, no auto-refresh polling; refresh page to reload
 
 ## Progress (pending, in order)
-- Real call retest after 422 fix: phone rings, mid-call question answered on same call, transcript + user_response + trace saved, demo count +1 only (not yet confirmed)
+- Deploy and test voice OTP on a handset with consent. Deploy per-user call-log isolation (local done) and verify on live with two accounts before public onboarding.
+- Check the saved transcript, user_response and trace for the verified call. Confirm the demo counter increased by exactly one.
 - Checkpoint 3 stranger test: stranger tries Ghanti unaided, short recording, where stuck, one fix; due 2026-12-27 23:59 IST, tally.so/r/X5qPvY
 - Callback URL for webhook systems: call ends -> POST user_response + transcript + call_id back to caller URL (device does fixed if/else action)
 - Device summary layer: small model turns raw device data (e.g. soil=12%) into spoken summary + question before call

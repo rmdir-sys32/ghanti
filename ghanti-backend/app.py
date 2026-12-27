@@ -48,12 +48,18 @@ async def require_mcp_api_key(request: Request, call_next):
     Accepts X-API-Key or Authorization: Bearer <key>, so Codex can
     send it either way. No key configured = open (local dev only).
     """
-    if request.url.path.startswith("/mcp") and config.GHANTI_API_KEY:
-        sent = request.headers.get("x-api-key", "")
-        if not sent and request.headers.get("authorization", "").startswith("Bearer "):
-            sent = request.headers["authorization"][7:]
-        if sent != config.GHANTI_API_KEY:
-            return JSONResponse({"error": "bad api key"}, status_code=401)
+    if request.url.path.rstrip("/") == "/mcp":
+        from calls import verification
+        from fastapi import HTTPException
+        try:
+            owner = verification.identity(request.headers.get("authorization") or request.headers.get("x-api-key", ""))
+        except HTTPException:
+            return JSONResponse({"error":"Connect using your personal agent key from Settings."}, status_code=401)
+        token = verification.mcp_owner.set(owner)
+        try:
+            return await call_next(request)
+        finally:
+            verification.mcp_owner.reset(token)
     return await call_next(request)
 
 # Each feature folder owns its routes; see the docstring in each file.

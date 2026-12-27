@@ -7,7 +7,10 @@ Text-test and mid-call ask/answer routes are at the bottom of this file,
 handled by calls/ask.py.
 """
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, HTTPException, Request
+import db
+from auth.logic import jwt_email
+from calls import verification
 from schemas import CallRequest, SettingsRequest
 
 from calls import ask as ask_service
@@ -18,13 +21,13 @@ router = APIRouter()
 
 @router.post("/webhook/trigger")
 @router.post("/api/calls")
-async def create_call(call_request: CallRequest, x_api_key: str = Header(default="")):
+async def create_call(call_request: CallRequest, x_api_key: str = Header(default=""), authorization: str = Header(default="")):
     """Start a call to the owner.
 
     Two URLs, same handler: /webhook/trigger for any external system,
     /api/calls for the MCP tools and dashboard.
     """
-    return await call_service.trigger_call(call_request, x_api_key)
+    return await call_service.trigger_call(call_request, verification.identity(authorization or x_api_key))
 
 
 @router.post("/webhook/sarvam")
@@ -38,51 +41,106 @@ async def receive_sarvam_result(request: Request):
 
 
 @router.get("/api/calls")
-def list_calls():
-    """Return the call history, newest first."""
-    return call_service.load_calls()
+def list_calls(authorization: str = Header(default=""), x_api_key: str = Header(default="")):
+    """Return the signed-in user's own call history, newest first."""
+    return call_service.list_calls(verification.identity(authorization or x_api_key))
 
 
 @router.get("/api/calls/{call_id}")
-def get_call(call_id: str):
-    """Return one call: status, owner's spoken reply, and transcript.
+def get_call(call_id: str, authorization: str = Header(default=""), x_api_key: str = Header(default="")):
+    """Return one of the user's calls: status, reply, transcript.
 
-    The MCP wait_for_result tool polls this while a call is running.
+    Another user's call is 404. The MCP wait_for_result tool polls
+    this (with the personal agent key) while a call is running.
     """
-    return call_service.get_call(call_id)
+    return call_service.get_call(call_id, verification.identity(authorization or x_api_key))
 
 
 @router.delete("/api/calls/{call_id}")
-def delete_call(call_id: str, x_api_key: str = Header(default="")):
-    """Delete one call log entry, with its trace and pending question."""
-    return call_service.delete_call(call_id, x_api_key)
+def delete_call(call_id: str, authorization: str = Header(default=""), x_api_key: str = Header(default="")):
+    """Delete one of the user's call log entries, trace and pending."""
+    return call_service.delete_call(call_id, verification.identity(authorization or x_api_key))
 
 
 @router.get("/api/settings")
-def get_settings():
+def get_settings(authorization: str = Header(default="")):
     """Return owner settings (name and phone number) for the dashboard."""
-    return call_service.settings_view()
+    return call_service.settings_view(jwt_email(authorization))
 
 
 @router.post("/api/settings")
-def set_settings(settings_request: SettingsRequest):
-    """Save owner settings from the dashboard."""
-    return call_service.set_settings(settings_request)
+async def set_settings(settings_request: SettingsRequest, authorization: str = Header(default="")):
+    return await verification.start(jwt_email(authorization), settings_request.owner_name, settings_request.owner_phone_number)
+
+
+@router.post("/api/settings/verify")
+async def verify_phone(body: dict, authorization: str = Header(default="")):
+    return await verification.confirm(
+        jwt_email(authorization),
+        str(body.get("code", "")),
+        str(body.get("owner_name", "")),
+        str(body.get("owner_phone_number", "")),
+    )
+
+
+def _require_verified(owner):
+    """Agent keys only after phone verification (destination is set)."""
+    if not verification.profile(owner):
+        raise HTTPException(403, "Verify your phone first.")
+
+
+@router.get("/api/api-keys")
+def list_api_keys(authorization: str = Header(default="")):
+    """List the signed-in user's API keys, masked. JWT only.
+
+    An agent key itself cannot list keys: a leaked key must not be
+    able to see or manage the account's other keys.
+    """
+    return {"keys": db.list_api_keys(jwt_email(authorization))}
+
+
+@router.post("/api/api-keys")
+@router.post("/api/settings/agent-key")
+def create_api_key(body: dict = None, authorization: str = Header(default="")):
+    """Generate a key: full key shown once, hash stored in api_keys."""
+    owner = jwt_email(authorization)
+    _require_verified(owner)
+    label = str((body or {}).get("label", "Agent key"))
+    return verification.create_agent_key(owner, label)
+
+
+@router.delete("/api/api-keys/{key_record_id}")
+def delete_api_key(key_record_id: str, authorization: str = Header(default="")):
+    """Delete/revoke one of the user's keys, effective immediately.
+
+    Sets revoked_at on the row; the next request presenting that key
+    hashes it, finds no active api_keys row, and gets 401. Another
+    user's key id is 404, exactly like a missing one.
+    """
+    owner = jwt_email(authorization)
+    if not db.revoke_api_key(owner, key_record_id):
+        raise HTTPException(404, "API key not found")
+    return {"ok": True, "deleted": key_record_id}
 
 
 @router.post("/api/sample-call")
-def sample_call():
-    """Create a sample call record so the dashboard has something to show."""
-    return call_service.sample_call()
+def sample_call(authorization: str = Header(default=""), x_api_key: str = Header(default="")):
+    """Create a sample call record in the signed-in user's own log."""
+    return call_service.sample_call(verification.identity(authorization or x_api_key))
 
 
 # --- Text test + mid-call ask/answer (logic in calls/ask.py) ---
 
 
 @router.post("/api/simulate")
-async def run_text_simulation(request_body: dict):
-    """Run one text-test message through the same flow as a real call."""
-    return await ask_service.simulate(request_body)
+async def run_text_simulation(request_body: dict, x_api_key: str = Header(default=""), authorization: str = Header(default="")):
+    """Run one text-test message through the same flow as a real call.
+
+    Same identity + verified-destination rules as a real call (JWT or
+    personal agent key), but no Sarvam call is placed and no demo
+    call is consumed.
+    """
+    return await ask_service.simulate(request_body, verification.identity(authorization or x_api_key))
 
 
 @router.post("/api/ask")
@@ -92,6 +150,10 @@ async def ask_coding_agent(request: Request, x_api_key: str = Header(default="")
 
 
 @router.post("/api/answer")
-def answer_question(request_body: dict, x_api_key: str = Header(default="")):
-    """Receive the coding agent's answer, to be spoken on the live call."""
-    return ask_service.answer_question(request_body, x_api_key)
+def answer_question(request_body: dict, authorization: str = Header(default=""), x_api_key: str = Header(default="")):
+    """Receive the coding agent's answer, spoken on the live call.
+
+    JWT or personal agent key identifies whose pending question
+    this may answer; another user's question is 404.
+    """
+    return ask_service.answer_question(request_body, verification.identity(authorization or x_api_key))

@@ -16,7 +16,10 @@ The flow for a coding agent:
    without waiting.
 
 Run:  python mcp/server.py   (stdio transport, for Claude Code / Codex)
-Env:  GHANTI_URL (default http://localhost:8000), GHANTI_API_KEY
+Env:  GHANTI_URL (default http://localhost:8000),
+      GHANTI_PERSONAL_KEY = personal agent key from Settings
+      (GHANTI_API_KEY also read, for older setups). The key decides
+      whose calls these tools can create, read and answer.
 Tool names below are the public MCP interface: do not rename them.
 """
 
@@ -27,7 +30,10 @@ import httpx
 from mcp.server.fastmcp import FastMCP
 
 GHANTI_URL = os.getenv("GHANTI_URL", "http://localhost:8000").rstrip("/")
-API_KEY_HEADERS = {"X-API-Key": os.getenv("GHANTI_API_KEY", "")}
+_PERSONAL_KEY = os.getenv("GHANTI_PERSONAL_KEY") or os.getenv("GHANTI_API_KEY", "")
+# Personal agent keys (gh_...) and JWTs go as Bearer; identity on the
+# backend resolves them to the owning account for every tool call.
+API_KEY_HEADERS = {"Authorization": "Bearer " + _PERSONAL_KEY} if _PERSONAL_KEY else {}
 
 mcp = FastMCP("ghanti")
 

@@ -32,10 +32,11 @@ class CallRequest(BaseModel):
 
 
 class AuthRequest(BaseModel):
-    """Email + password for signup and login."""
+    """Name + email + password for signup; name ignored on login."""
 
     email: str
     password: str
+    name: str = ""
 
 
 class WaitlistRequest(BaseModel):

@@ -70,7 +70,8 @@ SARVAM_APP_VERSION = int(os.getenv("SARVAM_APP_VERSION", "1"))
 AGENT_PHONE_NUMBER = os.getenv("AGENT_PHONE_NUMBER", "")
 SARVAM_CONNECTION_ID = os.getenv("SARVAM_CONNECTION_ID", "")
 OWNER_PHONE_NUMBER = os.getenv("OWNER_PHONE_NUMBER", "")
-OWNER_NAME = os.getenv("OWNER_NAME", "Tabish")
+# Fallback display/user_name only when a user has no saved name.
+OWNER_NAME = os.getenv("OWNER_NAME", "User")
 
 # Public URL Sarvam uses to send the call result back to Ghanti.
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
@@ -78,6 +79,14 @@ PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
 # Ghanti's own secrets: API key for callers, JWT secret for logins.
 GHANTI_API_KEY = os.getenv("GHANTI_API_KEY", "")
 JWT_SECRET = os.getenv("JWT_SECRET", "ghanti-dev-secret")
+
+# Master verification code: only a salted PBKDF2 hash is stored, never
+# the code itself. Override with GHANTI_MASTER_VERIFICATION_HASH in .env
+# (same pbkdf2_sha256$iterations$salt_b64$hash_b64 format) to rotate it.
+MASTER_VERIFICATION_HASH = os.getenv(
+    "GHANTI_MASTER_VERIFICATION_HASH",
+    "pbkdf2_sha256$600000$CIkCoEac9zUBoC91AJBAEg==$9/uD27mDrvaZrmytQY1YYtlK8npZzsRGt8TVy/9N/Kg=",
+)
 
 # Comma-separated admin emails (ADMIN_EMAIL). Only these see the
 # hidden admin console; everyone else sees a normal dashboard.

@@ -10,14 +10,14 @@ h1{font-size:40px;letter-spacing:-.03em}</style><style>button{transition:transfo
 input:focus{outline:2px solid #dd0426;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}</style><style>body .card{box-sizing:border-box;display:grid;gap:14px;padding:clamp(20px,5vw,32px)}.card input,.card p{margin:0}.card>div:first-child{margin-bottom:6px!important}#msg:empty{display:none}</style></head>
 <body><div class="card"><div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:24px"><img src="logo.svg" width="56"><h1 style="margin:0">Ghanti</h1></div>
-<input id="email" placeholder="Email"><input id="password" type="password" placeholder="Password">
+<input id="name" placeholder="Name" hidden><input id="email" placeholder="Email"><input id="password" type="password" placeholder="Password">
 <button id="mainBtn" onclick="submit()">Login</button><p id="msg"></p>
 <p id="toggle">New here? <a href="#" onclick="toggleMode();return false">Create account</a></p></div>
 <script>
 const API="";
-async function post(path){const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email.value,password:password.value})});
- const d=await r.json(); if(r.ok){localStorage.ghanti_token=d.token;location.href="dashboard.html"}else msg.textContent=d.detail||"Failed"}
+async function post(path){const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById('name').value,email:email.value,password:password.value})});
+ const d=await r.json(); if(r.ok){localStorage.ghanti_token=d.token;location.href=mode==="signup"?"dashboard.html?tour=1#settings":"dashboard.html"}else msg.textContent=d.detail||"Failed"}
 let mode="login";
-function toggleMode(){mode=mode==="login"?"signup":"login";mainBtn.textContent=mode==="login"?"Login":"Create account";toggle.innerHTML=mode==="login"?'New here? <a href="#" onclick="toggleMode();return false">Create account</a>':'Already have account? <a href="#" onclick="toggleMode();return false">Login</a>'}
+function toggleMode(){mode=mode==="login"?"signup":"login";document.getElementById('name').hidden=mode==="login";mainBtn.textContent=mode==="login"?"Login":"Create account";toggle.innerHTML=mode==="login"?'New here? <a href="#" onclick="toggleMode();return false">Create account</a>':'Already have account? <a href="#" onclick="toggleMode();return false">Login</a>'}
 function submit(){post(mode==="login"?"/api/login":"/api/signup")}
 </script></body></html>

@@ -5,7 +5,8 @@ No DATABASE_URL -> local SQLite dev/prod files, same tables either way.
 
 What is stored where:
 - calls    one row per phone call (summary, status, owner's spoken
-           reply, transcript). This is the call history.
+           reply, transcript, owner_email). This is the call history;
+           each user only ever sees rows with their own owner_email.
 - users    one row per account (email + password hash, never plain text).
 - waitlist one row per waitlist signup from the landing page.
 - call_traces one row per real step that actually ran for a call
@@ -15,6 +16,11 @@ What is stored where:
            it is still there after a restart, for text tests and
            real calls alike. Same {step, detail} shape as before,
            plus created_at.
+- api_keys one row per personal agent/API key: user_id + owner_email,
+           SHA-256 key_hash only (never the plain key), masked prefix,
+           label, created/last-used/revoked times. Auth hashes the
+           presented key and looks for an active row on every request,
+           so deleting/revoking a key stops it immediately (no cache).
 - kv       single values that do not need their own table: owner
            settings. Values are stored as JSON text.
 - pending_questions one row per call: the owner's unanswered mid-call
@@ -26,9 +32,11 @@ list of conversation turns, not flat fields worth separate columns.
 Table and column names are the saved-data format: do not rename them.
 """
 
+import hashlib
 import json
 import sqlite3
 import time
+import uuid
 from pathlib import Path
 
 import config
@@ -69,6 +77,9 @@ class _PostgresConnection:
         elif sql.startswith("INSERT OR REPLACE INTO kv"):
             sql = sql.replace("INSERT OR REPLACE INTO kv", "INSERT INTO kv")
             sql += " ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v"
+        elif sql.startswith("INSERT OR IGNORE INTO api_keys"):
+            sql = sql.replace("INSERT OR IGNORE INTO api_keys", "INSERT INTO api_keys")
+            sql += " ON CONFLICT (key_hash) DO NOTHING"
         elif sql.startswith("INSERT OR IGNORE INTO users"):
             sql = sql.replace("INSERT OR IGNORE INTO users", "INSERT INTO users")
             sql += " ON CONFLICT (email) DO NOTHING"
@@ -99,7 +110,48 @@ CALL_COLUMNS = [
     "transcript",
     "error",
     "duration",
+    "owner_email",
 ]
+
+
+def user_id_for_email(email):
+    """Stable user id for an email: uuid5, same on every database."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "ghanti:" + str(email).strip().lower()))
+
+
+def _migrate_legacy_agent_keys(connection):
+    """Move old kv agent-key hashes into api_keys, then remove kv rows.
+
+    Old shape: kv key "agent-key:<sha256(key)>" -> JSON owner email.
+    Idempotent: insert-or-ignore on key_hash, kv row deleted after,
+    so a later revoke in api_keys can never be undone by stale kv.
+    """
+    rows = connection.execute(
+        "SELECT k,v FROM kv WHERE k LIKE 'agent-key:%'"
+    ).fetchall()
+    for kv_key, kv_value in rows:
+        try:
+            owner = str(json.loads(kv_value)).strip().lower()
+        except Exception:
+            owner = ""
+        key_hash = kv_key.removeprefix("agent-key:")
+        if owner and key_hash:
+            connection.execute(
+                "INSERT OR IGNORE INTO api_keys "
+                "(id,user_id,owner_email,key_hash,key_prefix,label,created_at,last_used_at,revoked_at) "
+                "VALUES (?,?,?,?,?,?,?,?,NULL)",
+                (
+                    uuid.uuid4().hex,
+                    user_id_for_email(owner),
+                    owner,
+                    key_hash,
+                    "gh_••••legacy",
+                    "Legacy agent key",
+                    int(time.time()),
+                    None,
+                ),
+            )
+        connection.execute("DELETE FROM kv WHERE k=?", (kv_key,))
 
 
 def _open_database():
@@ -130,10 +182,61 @@ def _open_database():
         id TEXT PRIMARY KEY, created_at INTEGER, status TEXT, summary TEXT,
         question TEXT, agent_name TEXT, source TEXT, context TEXT,
         phone_number TEXT, attempt_id TEXT, user_response TEXT,
-        transcript TEXT, error TEXT, duration TEXT)""")
+        transcript TEXT, error TEXT, duration TEXT,
+        owner_email TEXT DEFAULT '')""")
     connection.execute(
-        "CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, created_at INTEGER)"
+        "CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, created_at INTEGER, name TEXT DEFAULT '', id TEXT DEFAULT '')"
     )
+    # Signup name + stable user id columns for older databases.
+    # id is uuid5(email): stable per account, same before/after signup,
+    # so api_keys.user_id always ties to the same user row.
+    if IS_POSTGRES:
+        connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT DEFAULT ''")
+        connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS id TEXT DEFAULT ''")
+    else:
+        user_columns = [row[1] for row in connection.execute("PRAGMA table_info(users)")]
+        if "name" not in user_columns:
+            connection.execute("ALTER TABLE users ADD COLUMN name TEXT DEFAULT ''")
+        if "id" not in user_columns:
+            connection.execute("ALTER TABLE users ADD COLUMN id TEXT DEFAULT ''")
+    for (user_email,) in connection.execute(
+        "SELECT email FROM users WHERE id IS NULL OR id=''"
+    ).fetchall():
+        connection.execute(
+            "UPDATE users SET id=? WHERE email=?",
+            (user_id_for_email(user_email), user_email),
+        )
+    connection.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_id ON users(id)"
+    )
+    # Personal agent/API keys: separate persistent table, hash only.
+    # revoked_at set = deleted from the user's end: the row stays for
+    # audit/status, but auth only accepts rows with revoked_at empty.
+    connection.execute("""CREATE TABLE IF NOT EXISTS api_keys (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL, owner_email TEXT NOT NULL,
+        key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL DEFAULT '',
+        label TEXT NOT NULL DEFAULT 'Agent key', created_at INTEGER NOT NULL,
+        last_used_at INTEGER, revoked_at INTEGER)""")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_api_keys_owner ON api_keys(owner_email, created_at)"
+    )
+    _migrate_legacy_agent_keys(connection)
+    # Call owner column for databases created before per-user call
+    # logs. Legacy rows (no owner) go to the first configured admin
+    # so the original owner keeps their history; with no admin
+    # configured they stay ownerless and hidden from normal users
+    # (super-admin console still shows every row).
+    if IS_POSTGRES:
+        connection.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS owner_email TEXT DEFAULT ''")
+    else:
+        call_columns = [row[1] for row in connection.execute("PRAGMA table_info(calls)")]
+        if "owner_email" not in call_columns:
+            connection.execute("ALTER TABLE calls ADD COLUMN owner_email TEXT DEFAULT ''")
+    if config.ADMIN_EMAILS:
+        connection.execute(
+            "UPDATE calls SET owner_email=? WHERE owner_email IS NULL OR owner_email=''",
+            (sorted(config.ADMIN_EMAILS)[0],),
+        )
     # Trace table: created if missing, so dev and prod DBs both get it
     # on first open (migration-safe, old rows untouched).
     connection.execute(
@@ -211,17 +314,36 @@ def _insert_call_row(connection, call):
     )
 
 
-def load_calls():
-    """Return all calls as dicts, newest first, transcript decoded."""
+def load_calls(owner_email=None):
+    """Return calls as dicts, newest first, transcript decoded.
+
+    With owner_email, only that user's calls (the dashboard/MCP
+    view). Without it, every call: internal use only (demo-limit
+    count, active-call guard, Sarvam webhook matching, admin
+    console reads tables directly).
+    """
     connection = _open_database()
-    cursor = connection.execute(
-        "SELECT " + ",".join(CALL_COLUMNS) + " FROM calls ORDER BY created_at DESC"
-    )
+    if owner_email:
+        cursor = connection.execute(
+            "SELECT " + ",".join(CALL_COLUMNS)
+            + " FROM calls WHERE lower(owner_email)=? ORDER BY created_at DESC",
+            (str(owner_email).strip().lower(),),
+        )
+        trace_rows = connection.execute(
+            "SELECT call_id,created_at,step,detail FROM call_traces "
+            "WHERE call_id IN (SELECT id FROM calls WHERE lower(owner_email)=?) ORDER BY id",
+            (str(owner_email).strip().lower(),),
+        )
+    else:
+        cursor = connection.execute(
+            "SELECT " + ",".join(CALL_COLUMNS) + " FROM calls ORDER BY created_at DESC"
+        )
+        trace_rows = connection.execute(
+            "SELECT call_id,created_at,step,detail FROM call_traces ORDER BY id"
+        )
     rows = [dict(zip(CALL_COLUMNS, row)) for row in cursor]
     traces = {}
-    for call_id, created_at, step, detail in connection.execute(
-        "SELECT call_id,created_at,step,detail FROM call_traces ORDER BY id"
-    ):
+    for call_id, created_at, step, detail in trace_rows:
         traces.setdefault(call_id, []).append(
             {"created_at": created_at, "step": step, "detail": detail}
         )
@@ -276,20 +398,41 @@ def load_trace(call_id):
 
 
 def save_call(call):
-    """Insert or update exactly one call row; other rows untouched."""
+    """Insert or update exactly one call row; other rows untouched.
+
+    An update that does not carry owner_email (webhook/ask paths)
+    keeps the owner already saved, never blanks it.
+    """
     connection = _open_database()
-    _insert_call_row(connection, {k: v for k, v in call.items() if k != "trace"})
+    call = {k: v for k, v in call.items() if k != "trace"}
+    if not call.get("owner_email"):
+        row = connection.execute(
+            "SELECT owner_email FROM calls WHERE id=?", (str(call.get("id", "")),)
+        ).fetchone()
+        if row and row[0]:
+            call["owner_email"] = row[0]
+    _insert_call_row(connection, call)
     connection.commit()
     connection.close()
 
 
-def delete_call(call_id):
+def delete_call(call_id, owner_email=None):
     """Delete one call with its trace and pending question.
 
-    Returns True if the call existed. Trace/pending rows go first so
-    no orphan rows are left pointing at a deleted call.
+    With owner_email, only that user's call can be deleted; another
+    user's call looks exactly like a missing one. Returns True if
+    the call existed and was deleted. Trace/pending rows go first
+    so no orphan rows are left pointing at a deleted call.
     """
     connection = _open_database()
+    if owner_email:
+        row = connection.execute(
+            "SELECT id FROM calls WHERE id=? AND lower(owner_email)=?",
+            (str(call_id), str(owner_email).strip().lower()),
+        ).fetchone()
+        if not row:
+            connection.close()
+            return False
     connection.execute("DELETE FROM pending_questions WHERE call_id=?", (str(call_id),))
     connection.execute("DELETE FROM call_traces WHERE call_id=?", (str(call_id),))
     cursor = connection.execute("DELETE FROM calls WHERE id=?", (str(call_id),))
@@ -333,21 +476,34 @@ def get_pending_question(call_id):
     return {"call_id": row[0], "id": row[1], "question": row[2], "answer": row[3], "created_at": row[4]}
 
 
-def answer_pending_question(answer, call_id=""):
+def answer_pending_question(answer, call_id="", owner_email=None):
     """Save the coding agent's answer for one call; return its record.
 
     With no call_id, answers the newest unanswered question (the MCP
     tool may not know it); with one, only that call can be answered.
+    With owner_email, only that user's calls can be answered.
     """
     connection = _open_database()
+    if owner_email:
+        # Join calls so only this owner's pending questions can match.
+        owner_join = " JOIN calls ON calls.id=pending_questions.call_id"
+        owner_filter = " AND lower(calls.owner_email)=?"
+        owner_params = (str(owner_email).strip().lower(),)
+    else:
+        owner_join = owner_filter = ""
+        owner_params = ()
     if call_id:
         row = connection.execute(
-            "SELECT call_id FROM pending_questions WHERE call_id=? AND answer=''",
-            (str(call_id),),
+            "SELECT pending_questions.call_id FROM pending_questions" + owner_join
+            + " WHERE pending_questions.call_id=? AND pending_questions.answer=''" + owner_filter,
+            (str(call_id),) + owner_params,
         ).fetchone()
     else:
         row = connection.execute(
-            "SELECT call_id FROM pending_questions WHERE answer='' ORDER BY created_at DESC LIMIT 1"
+            "SELECT pending_questions.call_id FROM pending_questions" + owner_join
+            + " WHERE pending_questions.answer=''" + owner_filter
+            + " ORDER BY pending_questions.created_at DESC LIMIT 1",
+            owner_params,
         ).fetchone()
     if not row:
         connection.close()
@@ -361,26 +517,131 @@ def answer_pending_question(answer, call_id=""):
 
 
 def get_user(email):
-    """Return {"email", "hash"} for an account, or None if not found."""
+    """Return {"id", "email", "hash", "name"} for an account, or None."""
     connection = _open_database()
     row = connection.execute(
-        "SELECT email,password_hash FROM users WHERE email=?", (email,)
+        "SELECT email,password_hash,name,id FROM users WHERE email=?", (email,)
     ).fetchone()
     connection.close()
-    return {"email": row[0], "hash": row[1]} if row else None
+    if not row:
+        return None
+    return {
+        "id": row[3] or user_id_for_email(row[0]),
+        "email": row[0],
+        "hash": row[1],
+        "name": row[2] or "",
+    }
 
 
-def add_user(email, password_hash):
-    """Create an account. Returns False if the email already exists."""
+def add_user(email, password_hash, name=""):
+    """Create an account with its signup name. False if email exists."""
     connection = _open_database()
     cursor = connection.execute(
-        "INSERT OR IGNORE INTO users VALUES (?,?,?)",
-        (email, password_hash, int(time.time())),
+        "INSERT OR IGNORE INTO users (email,password_hash,created_at,name,id) VALUES (?,?,?,?,?)",
+        (email, password_hash, int(time.time()), name, user_id_for_email(email)),
     )
     connection.commit()
     inserted_row_count = cursor.rowcount
     connection.close()
     return inserted_row_count > 0
+
+
+API_KEY_COLUMNS = [
+    "id", "user_id", "owner_email", "key_hash", "key_prefix",
+    "label", "created_at", "last_used_at", "revoked_at",
+]
+
+
+def _api_key_view(row):
+    """Public shape of an api_keys row: masked key, never the hash."""
+    item = dict(zip(API_KEY_COLUMNS, row))
+    item.pop("key_hash", None)
+    item["masked_key"] = item.pop("key_prefix")
+    item["status"] = "revoked" if item["revoked_at"] else "active"
+    return item
+
+
+def create_api_key(owner_email, key_hash, key_prefix, label="Agent key"):
+    """Store one new key hash for this user; return its public row."""
+    owner = str(owner_email).strip().lower()
+    record_id = uuid.uuid4().hex
+    connection = _open_database()
+    connection.execute(
+        "INSERT INTO api_keys (id,user_id,owner_email,key_hash,key_prefix,label,created_at,last_used_at,revoked_at) "
+        "VALUES (?,?,?,?,?,?,?,?,NULL)",
+        (
+            record_id,
+            user_id_for_email(owner),
+            owner,
+            key_hash,
+            key_prefix,
+            (label or "Agent key").strip()[:80] or "Agent key",
+            int(time.time()),
+            None,
+        ),
+    )
+    connection.commit()
+    row = connection.execute(
+        "SELECT " + ",".join(API_KEY_COLUMNS) + " FROM api_keys WHERE id=?",
+        (record_id,),
+    ).fetchone()
+    connection.close()
+    return _api_key_view(row)
+
+
+def list_api_keys(owner_email):
+    """This user's keys only, newest first, masked (no hash/plain)."""
+    connection = _open_database()
+    rows = connection.execute(
+        "SELECT " + ",".join(API_KEY_COLUMNS)
+        + " FROM api_keys WHERE lower(owner_email)=? ORDER BY created_at DESC, id DESC",
+        (str(owner_email).strip().lower(),),
+    ).fetchall()
+    connection.close()
+    return [_api_key_view(row) for row in rows]
+
+
+def revoke_api_key(owner_email, key_record_id):
+    """Delete/revoke one of this user's keys. False if not theirs.
+
+    Sets revoked_at; from the next request on, auth finds no active
+    row for that key hash and rejects it. No cache to invalidate.
+    """
+    connection = _open_database()
+    cursor = connection.execute(
+        "UPDATE api_keys SET revoked_at=? WHERE id=? AND lower(owner_email)=? "
+        "AND (revoked_at IS NULL)",
+        (int(time.time()), str(key_record_id), str(owner_email).strip().lower()),
+    )
+    connection.commit()
+    revoked = cursor.rowcount > 0
+    connection.close()
+    return revoked
+
+
+def authenticate_api_key(presented_key):
+    """Validate a presented key on every request; owner email or None.
+
+    Hash the presented key, look for an ACTIVE api_keys row with that
+    hash, stamp last_used_at, return its owner. Deleted/revoked key
+    = no active row = None, immediately. Nothing is cached in memory.
+    """
+    key_hash = hashlib.sha256(str(presented_key).encode()).hexdigest()
+    connection = _open_database()
+    row = connection.execute(
+        "SELECT id,owner_email FROM api_keys WHERE key_hash=? AND revoked_at IS NULL",
+        (key_hash,),
+    ).fetchone()
+    if not row:
+        connection.close()
+        return None
+    connection.execute(
+        "UPDATE api_keys SET last_used_at=? WHERE id=?",
+        (int(time.time()), row[0]),
+    )
+    connection.commit()
+    connection.close()
+    return row[1]
 
 
 def add_waitlist(email, joined_at):
@@ -433,6 +694,9 @@ def table_rows(table_name, limit=500):
     if table_name == "users":
         for row in rows:
             row["password_hash"] = "(hidden)"
+    if table_name == "api_keys":
+        for row in rows:
+            row["key_hash"] = "(hidden)"
     return rows
 
 

@@ -22,6 +22,7 @@ import config
 import db as store
 from fastapi import HTTPException
 
+from calls import verification
 from calls.logic import check_key, ensure_no_active_call, load_calls, save_call
 
 
@@ -74,14 +75,25 @@ def _looks_like_question(text):
     )
 
 
-async def simulate(simulate_request: dict):
+async def simulate(simulate_request: dict, owner: str):
     """Run a text-only test call and return a step-by-step trace.
 
     No phone rings and no Sarvam credit is spent. A call record is saved, and when
     the typed owner asks a question it becomes the pending question, so
     a real coding agent polling wait_for_result can answer it live. A
     plain reply (not a question) becomes the user_response instead.
+
+    Verified-destination rule matches a real call: the owner must
+    have a verified phone (tour/OTP setup complete), and a
+    phone_number in the body cannot override it. Unverified owners
+    get a clear 403 and no record is created. No Sarvam call is
+    placed, so the demo limit never moves.
     """
+    profile = verification.profile(owner)
+    phone_number = profile.get("owner_phone_number")
+    requested = str(simulate_request.get("phone_number", "")).strip()
+    if not phone_number or requested and requested != phone_number:
+        raise HTTPException(403, "Verify your phone in Settings first. Text test uses the same verified destination as a real call; no call was placed.")
     ensure_no_active_call()
     summary = str(simulate_request.get("summary", ""))
     question = str(simulate_request.get("question", ""))
@@ -96,6 +108,8 @@ async def simulate(simulate_request: dict):
 
     call = {
         "id": uuid.uuid4().hex,
+        "owner_email": (owner or "").strip().lower(),
+        "phone_number": phone_number,
         "created_at": int(time.time()),
         "status": "simulated",
         "summary": summary,
@@ -114,7 +128,7 @@ async def simulate(simulate_request: dict):
         call["id"],
         "trigger_received",
         f"source=simulate summary={summary!r} question={question!r} "
-        f"turns={len(turns)}; text test, no real call, not counted",
+        f"turns={len(turns)}; verified destination ***{phone_number[-4:]}; text test, no real call, not counted",
     )
     store.add_trace(call["id"], "voice_agent", opening_line)
     store.add_trace(
@@ -229,14 +243,18 @@ async def ask_coding_agent(ask_request, x_api_key):
         or ""
     ).strip()
     # Which call is this? Explicit id if Sarvam sent one, else the
-    # call currently ringing (status calling) is the live one.
-    call_id = (
-        ask_request.get("call_id")
-        or ask_request.get("ghanti_call_id")
-        or next(
-            (c["id"] for c in load_calls() if c.get("status") == "calling"), ""
-        )
+    # call currently ringing (status calling) is the live one. An
+    # explicit id must be that active call: a finished or unknown
+    # call never gets a pending question parked on it.
+    active_call_id = next(
+        (c["id"] for c in load_calls() if c.get("status") == "calling"), ""
     )
+    requested_call_id = ask_request.get("call_id") or ask_request.get("ghanti_call_id") or ""
+    if requested_call_id and requested_call_id != active_call_id:
+        return {
+            "answer": "I could not reach the coding agent in time. I will pass your question to it after this call."
+        }
+    call_id = requested_call_id or active_call_id
     pending_question = store.set_pending_question(call_id, question) if call_id else None
     if call_id:
         store.add_trace(
@@ -267,15 +285,17 @@ async def ask_coding_agent(ask_request, x_api_key):
     }
 
 
-def answer_question(answer_request, x_api_key):
-    """Store the coding agent's answer to the pending question.
+def answer_question(answer_request, owner):
+    """Store the coding agent's answer to its owner's pending question.
 
-    This is what unblocks ask_coding_agent (live call) or simulate
-    (text test), whichever is waiting on the pending question.
+    Identity (JWT or personal agent key) required; another user's
+    pending question is a 404. This unblocks ask_coding_agent
+    (live call) or simulate (text test), whichever is waiting.
     """
-    check_key(x_api_key)
+    if not owner:
+        raise HTTPException(401, "login required")
     pending_question = store.answer_pending_question(
-        str(answer_request.get("answer", "")), answer_request.get("call_id", "")
+        str(answer_request.get("answer", "")), answer_request.get("call_id", ""), owner
     )
     if not pending_question:
         raise HTTPException(404, "no pending question")
