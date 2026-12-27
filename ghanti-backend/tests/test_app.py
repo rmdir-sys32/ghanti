@@ -365,3 +365,36 @@ def test_call_log_isolated_per_user():
     assert [r for r in rows if r["id"]=="legacy-isolation-1"][0]["owner_email"] == "admin@test.com"
     assert c.delete("/api/calls/legacy-isolation-1", headers=admin).status_code == 200
     assert c.delete("/api/calls/"+a["id"], headers=alice).status_code == 200
+
+
+def test_login_signup_relative_api_no_localhost_and_cors():
+    """Other people must be able to login: no localhost API base.
+
+    Login page posts to relative /api/login|signup (same origin),
+    shows Please wait..., and a failed fetch shows a clear error
+    instead of hanging pending. CORS allows the public waitlist
+    origin; signup+login work with a non-localhost Origin header.
+    """
+    html = c.get("/ui/login.html").text
+    assert 'const API=""' in html
+    assert "http://localhost" not in html and "127.0.0.1" not in html
+    assert "Please wait..." in html and "Could not reach the server" in html
+    assert "AbortController" in html  # timeout, never pending forever
+    for page in ("dashboard.html", "dashboard.js", "index.html", "landing.html"):
+        assert "http://localhost" not in c.get("/ui/" + page).text
+    origin = {"Origin": "https://tryghanti.vercel.app"}
+    pre = c.options("/api/login", headers={**origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type"})
+    assert pre.status_code == 200
+    assert pre.headers.get("access-control-allow-origin") == "https://tryghanti.vercel.app"
+    email = "remote-login@example.com"
+    r = c.post("/api/signup", headers=origin,
+               json={"name": "Remote User", "email": email, "password": "secret123"})
+    assert r.status_code == 200 and r.json()["token"]
+    r = c.post("/api/login", headers=origin,
+               json={"email": email, "password": "secret123"})
+    assert r.status_code == 200 and r.json()["token"]
+    r = c.post("/api/login", headers=origin,
+               json={"email": email, "password": "wrong-password"})
+    assert r.status_code == 401 and r.json()["detail"]

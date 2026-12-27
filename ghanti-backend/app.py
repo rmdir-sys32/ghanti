@@ -27,6 +27,7 @@ from admin import routes as admin_routes
 from auth import routes as auth_routes
 from calls import routes as call_routes
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -39,6 +40,23 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Ghanti Core", lifespan=lifespan)
+
+# Login/signup pages use relative API URLs (same origin, works for
+# anyone). CORS only for the public waitlist origin + local dev, so
+# a page served from tryghanti.vercel.app can also reach this API.
+# Never localhost in production links: PUBLIC_BASE_URL on the VM is
+# https://ghanti.pi4labs.xyz (localhost default is local dev only).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://ghanti.pi4labs.xyz",
+        "https://tryghanti.vercel.app",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+)
 
 
 @app.middleware("http")
