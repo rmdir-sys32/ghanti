@@ -59,6 +59,7 @@ Read bottom for pending. Only Completed / Progress.
 - Call log always shows full table (loading skeleton / No calls yet / error), Connect cards only on Connect page, cache-busted dashboard JS/CSS
 - Root / serves styled landing page (CSS/logo via /ui/) with Sign up / Sign in buttons to login, no waitlist form; dashboard/login unchanged
 - Console loads database once on page load, no auto-refresh polling; refresh page to reload
+- Dashboard reload shows neutral boot skeleton until auth+settings load, no setup/Connect flash for verified users
 
 ## Progress (pending, in order)
 - Deploy and test voice OTP on a handset with consent. Deploy per-user call-log isolation (local done) and verify on live with two accounts before public onboarding.

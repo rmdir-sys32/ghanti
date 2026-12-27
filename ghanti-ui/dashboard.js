@@ -66,6 +66,7 @@ async function loadSettings(force=false){
 }
 window.loadGhantiSettings=loadSettings
 let profileReady = false
+let profileKnown = false // false until first settings reply: boot skeleton only
 let tourShown = false
 let setupTourShown = false
 
@@ -96,6 +97,8 @@ function tourUser() {
 
 function updateOnboarding(profile) {
  const ready = Boolean(profile.owner_name?.trim() && profile.owner_phone_set)
+ profileKnown = true
+ document.body.classList.remove('booting')
  const wasReady = profileReady
  profileReady = ready
  document.body.classList.toggle('setup-required', !ready)
@@ -128,6 +131,7 @@ function updateOnboarding(profile) {
 }
 
 function route(){
+ if(!profileKnown)return // boot skeleton stays until settings known
  page=profileReady ? location.hash.slice(1) : 'settings'
  if(!['settings','test','calls','connect','conversations','api-keys'].includes(page))page='calls'
  for(const id of ['settings','test','calls','connect','callsList','api-keys']){
@@ -281,7 +285,7 @@ async function load(force=false){
  $('owner').textContent=s.owner_name||'Ghanti'
  document.querySelectorAll('.avatar').forEach(a=>a.textContent=$('owner').textContent.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())
  render()
- }catch{error=true;render()}
+ }catch{error=true;profileKnown=true;document.body.classList.remove('booting');route();$('feedback').textContent='Could not load your dashboard. Please refresh.'}
  })()
  try{return await loadPromise}finally{loadPromise=null}
 }

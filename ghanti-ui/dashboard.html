@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ghanti Dashboard</title>
   <link rel="icon" href="/ui/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="dashboard.css?v=connect-fix-20261227-2358">
+  <link rel="stylesheet" href="dashboard.css?v=boot-flash-20261228-0005">
   <link rel="stylesheet" href="vendor/driver/driver.css">
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
   <style>
@@ -38,6 +38,17 @@
       color: #161619
     }
 
+    /* Boot: neutral skeleton only until auth+settings known, so a
+       verified user never flashes the setup/Connect page on reload. */
+    body.booting main > *:not(#bootSkeleton),
+    body.booting nav,
+    body.booting .profile { display: none !important }
+    #bootSkeleton { display: none }
+    body.booting #bootSkeleton { display: grid; gap: 14px; margin-top: 28px }
+    #bootSkeleton span { display: block; height: 18px; border-radius: 99px; background: #f1f1f4 }
+    #bootSkeleton span:first-child { height: 38px; width: 46% }
+    #bootSkeleton span:nth-child(2) { height: 120px; border-radius: 14px }
+    #bootSkeleton span:nth-child(3) { width: 72% }
     .setup-required nav a:not([href="#settings"]):not(#logout),
     .setup-required .tools,
     .setup-required button[onclick*="agent-key"] {
@@ -336,7 +347,7 @@
 </style>
 </head>
 
-<body class="setup-required">
+<body class="booting">
   <div class="wrap">
     <aside>
       <div class="brand"><strong><img src="logo.svg" alt="" width="36" height="36">Ghanti</strong><button class="menu"
@@ -358,6 +369,7 @@
       <div class="tools"><a href="#connect" aria-label="Connection help" data-icon="CircleHelp"></a><a
           href="#conversations" aria-label="Call activity" data-icon="Bell"></a><a href="#settings"
           aria-label="Owner settings" class="avatar">G</a></div>
+      <div id="bootSkeleton" aria-label="Loading dashboard"><span></span><span></span><span></span></div>
       <h1>Call log</h1>
       <p class="intro" hidden></p>
       <section id="calls">
@@ -543,7 +555,7 @@ You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank
     </main>
   </div>
   <script src="vendor/driver/driver.js.iife.js"></script>
-  <script src="dashboard.js?v=connect-fix-20261227-2358"></script>
+  <script src="dashboard.js?v=boot-flash-20261228-0005"></script>
   <script>
   // IIFE: inline names (verifyBusy etc.) must not collide with
   // dashboard.js globals; a duplicate let killed this whole script
@@ -642,6 +654,8 @@ You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank
         if (signedIn && p.email) signedIn.textContent = 'Signed in as ' + p.email
         const nameInput = document.getElementById('name')
         if (nameInput && !nameInput.value && p.owner_name && !/^User-[0-9a-f]{5}$/.test(p.owner_name)) nameInput.value = p.owner_name
+        for (let i = 0; i < 60 && document.body.classList.contains('booting'); i++)
+          await new Promise(res => setTimeout(res, 250))
         const ready = Boolean(p.owner_phone_set)
         const key = (ready ? 'ghanti-tour-v1:' : 'ghanti-setup-tour-v1:') + user
         if (!force && ready) return false // dashboard.js auto-shows main tour once; button/?tour=1 replay here
