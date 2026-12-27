@@ -99,7 +99,7 @@ def test_neon_only_dev_prod_branches():
     # Neon only: health says env label + neon-postgres, no SQLite file.
     health = c.get("/health").json()
     assert health["env"] in ("dev", "prod") and health["db"] == "neon-postgres"
-    assert health["build"] == "2026-12-27-no-demo-limit"
+    assert health["build"] == "2026-12-28-chatgpt-oauth"
     import config
     assert config.DATABASE_LABEL == "neon-postgres"
     assert not hasattr(config, "DATABASE_PATH")
@@ -163,7 +163,7 @@ def test_dashboard_shows_saved_trace():
     # dashboard.js + Driver.js vendor + inline tour script only
     html=c.get("/ui/dashboard.html").text
     js=c.get("/ui/dashboard.js").text
-    assert html.count("<script")==3 and "Trace" in js and "Saved in DB" in js and "c.trace" in js
+    assert html.count("<script")==4 and "Trace" in js and "Saved in DB" in js and "c.trace" in js
 def test_sample_and_simulate_report_saved_db():
     # User must see which DB file got the row (dev vs prod confusion)
     health=c.get("/health").json()

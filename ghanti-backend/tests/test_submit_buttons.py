@@ -43,7 +43,7 @@ def test_all_submit_handlers_present():
 
 
 def test_cache_bust_bumped():
-    assert "call-button-20261227-2320" in HTML
+    assert "chatgpt-oauth-20261228-0035" in HTML
 
 
 def test_tour_overlay_never_eats_clicks():

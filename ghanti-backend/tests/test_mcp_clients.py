@@ -1,4 +1,4 @@
-"""Connect instructions cover Claude Code, Claude Desktop, Codex, Cursor, generic MCP.
+"""Connect instructions cover ChatGPT, Claude Code/Desktop, Codex, Cursor, generic.
 
 Static checks on dashboard Connect section + README: every client gets
 the remote MCP URL and the personal key via GHANTI_PERSONAL_KEY env var,
@@ -16,9 +16,9 @@ URL = "https://ghanti.pi4labs.xyz/mcp"
 
 def test_all_clients_named_with_url():
     for text in (DASHBOARD, README):
-        for client in ("Claude Code", "Claude Desktop", "Codex", "Cursor"):
+        for client in ("ChatGPT", "Claude Code", "Claude Desktop", "Codex", "Cursor"):
             assert client in text
-        assert text.count(URL) >= 5  # one config per client + generic
+        assert text.count(URL) >= 6  # one config per client + generic
 
 
 def test_claude_code_command():
@@ -32,7 +32,7 @@ def test_claude_code_command():
     # Claude block comes before Codex/Cursor/generic on Connect.
     assert DASHBOARD.index("Claude Code") < DASHBOARD.index("<strong>Codex</strong>")
     assert DASHBOARD.index("<strong>Codex</strong>") < DASHBOARD.index("<strong>Cursor</strong>")
-    assert "connect-tabs-20261227-2340" in DASHBOARD  # cache-bust
+    assert "chatgpt-oauth-20261228-0035" in DASHBOARD  # cache-bust
     # macOS/Linux bash/zsh variant in dashboard + README.
     for text in (DASHBOARD, README):
         assert 'export GHANTI_PERSONAL_KEY=' in text
@@ -86,7 +86,7 @@ def test_copy_button_under_every_connect_block():
     for block_id in ("claudeInstallWindows", "claudeInstallMacos",
                      "claudeInstallLinux", "claudeDesktopUrl",
                      "claudeDesktopConfigWindows", "claudeDesktopConfigMacos",
-                     "claudeDesktopConfigLinux", "codexConfig", "cursorConfig",
+                     "claudeDesktopConfigLinux", "chatgptUrl", "codexConfig", "cursorConfig",
                      "genericConfig"):
         assert f'id="{block_id}"' in DASHBOARD
         assert f"copyConnectBlock('{block_id}',this)" in DASHBOARD
@@ -95,7 +95,7 @@ def test_copy_button_under_every_connect_block():
 
 
 def test_connect_tabs_keyboard_and_memory():
-    for client in ("claude-code", "claude-desktop", "codex", "cursor", "generic"):
+    for client in ("claude-code", "claude-desktop", "chatgpt", "codex", "cursor", "generic"):
         assert f'data-client="{client}"' in DASHBOARD
         assert f'data-client-panel="{client}"' in DASHBOARD
     for os_name in ("windows", "macos", "linux"):
@@ -113,3 +113,13 @@ def test_claude_desktop_os_config_paths():
     for text in (DASHBOARD, README):
         assert "Library/Application Support/Claude" in text
         assert ".config/Claude" in text
+
+
+def test_chatgpt_oauth_tab():
+    for text in (DASHBOARD, README):
+        assert "ChatGPT" in text
+        assert "ghanti.call" in text
+        assert "OAuth" in text
+    assert 'data-client="chatgpt"' in DASHBOARD
+    assert 'data-client-panel="chatgpt"' in DASHBOARD
+    assert "copyConnectBlock('chatgptUrl',this)" in DASHBOARD

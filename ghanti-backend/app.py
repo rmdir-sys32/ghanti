@@ -25,6 +25,7 @@ import config
 import db
 import remote_mcp
 from admin import routes as admin_routes
+from auth import oauth as oauth_routes
 from auth import routes as auth_routes
 from calls import routes as call_routes
 from fastapi import FastAPI, Request
@@ -82,9 +83,14 @@ async def require_mcp_api_key(request: Request, call_next):
         from calls import verification
         from fastapi import HTTPException
         try:
-            owner = verification.identity(request.headers.get("authorization") or request.headers.get("x-api-key", ""))
+            owner = verification.identity(request.headers.get("authorization") or request.headers.get("x-api-key", ""), allow_oauth=True)
         except HTTPException:
-            return JSONResponse({"error":"Connect using your personal agent key from API keys: Authorization: Bearer <key> or X-API-Key: <key>."}, status_code=401)
+            metadata = oauth_routes.issuer() + "/.well-known/oauth-protected-resource"
+            return JSONResponse(
+                {"error": "Connect with OAuth or your personal agent key."},
+                status_code=401,
+                headers={"WWW-Authenticate":
+                         f'Bearer resource_metadata="{metadata}", scope="ghanti.call"'})
         token = verification.mcp_owner.set(owner)
         try:
             return await call_next(request)
@@ -95,6 +101,7 @@ async def require_mcp_api_key(request: Request, call_next):
 # Each feature folder owns its routes; see the docstring in each file.
 app.include_router(call_routes.router)
 app.include_router(auth_routes.router)
+app.include_router(oauth_routes.router)
 app.include_router(admin_routes.router)
 
 
@@ -111,7 +118,7 @@ def health_check():
         "ok": True,
         # Build marker: proves which code the running process loaded.
         # Absent/older value on /health = stale backend, restart it.
-        "build": "2026-12-27-no-demo-limit",
+        "build": "2026-12-28-chatgpt-oauth",
         "dry_run": bool(missing),
         # Names only, never values: absent/empty means real calls ring.
         "sarvam_missing": missing,

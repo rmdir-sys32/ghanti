@@ -70,7 +70,7 @@ def create_agent_key(owner, label="Agent key"):
     return {"key": key, **record}
 
 
-def identity(header):
+def identity(header, allow_oauth=False):
     """Who is calling: JWT email, or agent key validated in api_keys.
 
     Agent keys are checked against the database on EVERY request
@@ -81,6 +81,12 @@ def identity(header):
     token = (header or "").strip()
     if token[:7].lower() == "bearer ":
         token = token[7:].strip()
+    if allow_oauth and token.startswith("gho_"):
+        from auth import oauth
+        owner = oauth.authenticate_access_token(token)
+        if owner:
+            return owner
+        raise HTTPException(401, "Invalid or expired OAuth token")
     if token.startswith("gh_"):
         owner = db.authenticate_api_key(token)
         if owner:

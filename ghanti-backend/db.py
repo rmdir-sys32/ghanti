@@ -23,6 +23,8 @@ What is stored where:
            label, created/last-used/revoked times. Auth hashes the
            presented key and looks for an active row on every request,
            so deleting/revoking a key stops it immediately (no cache).
+- oauth_clients/codes/tokens  ChatGPT OAuth clients, one-use codes,
+           and access/refresh tokens; secrets/codes/tokens hashed only.
 - kv       legacy single values only; no call counter or limit.
            Legacy verified-phone/agent-key rows are migrated into
            users/api_keys on open and deleted; no new phone writes here.
@@ -344,6 +346,30 @@ def _run_migrations(connection):
     connection.execute(
         "CREATE TABLE IF NOT EXISTS pending_questions (call_id TEXT PRIMARY KEY, id TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)"
     )
+    # OAuth 2.1 for ChatGPT MCP: dynamically registered clients,
+    # one-use PKCE codes, opaque access/refresh tokens. Only hashes
+    # of client secrets, codes, and tokens are stored.
+    connection.execute("""CREATE TABLE IF NOT EXISTS oauth_clients (
+        client_id TEXT PRIMARY KEY, client_secret_hash TEXT DEFAULT '',
+        client_name TEXT DEFAULT '', redirect_uris TEXT NOT NULL,
+        grant_types TEXT NOT NULL, response_types TEXT NOT NULL,
+        scope TEXT NOT NULL, token_endpoint_auth_method TEXT NOT NULL,
+        created_at INTEGER NOT NULL)""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS oauth_codes (
+        code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL,
+        user_email TEXT NOT NULL, redirect_uri TEXT NOT NULL,
+        scope TEXT NOT NULL, resource TEXT NOT NULL,
+        code_challenge TEXT NOT NULL, expires_at INTEGER NOT NULL,
+        used_at INTEGER)""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS oauth_tokens (
+        token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL,
+        client_id TEXT NOT NULL, user_email TEXT NOT NULL,
+        scope TEXT NOT NULL, resource TEXT NOT NULL,
+        expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
+        revoked_at INTEGER)""")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_oauth_tokens_user "
+        "ON oauth_tokens(user_email, kind, expires_at)")
     # Legacy event column from the removed event/conditions design.
     connection.execute("ALTER TABLE calls DROP COLUMN IF EXISTS event")
 
@@ -818,6 +844,122 @@ def authenticate_api_key(presented_key):
     return row[1]
 
 
+def create_oauth_client(client):
+    """Store one dynamically registered OAuth client (secret hashed)."""
+    connection = _open_database()
+    connection.execute(
+        "INSERT INTO oauth_clients (client_id,client_secret_hash,client_name,"
+        "redirect_uris,grant_types,response_types,scope,"
+        "token_endpoint_auth_method,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        (client["client_id"], client["client_secret_hash"],
+         client["client_name"], json.dumps(client["redirect_uris"]),
+         json.dumps(client["grant_types"]), json.dumps(client["response_types"]),
+         client["scope"], client["token_endpoint_auth_method"],
+         int(time.time())))
+    connection.commit()
+    connection.close()
+
+
+def get_oauth_client(client_id):
+    """Return one OAuth client dict, or None."""
+    connection = _open_database()
+    row = connection.execute(
+        "SELECT client_id,client_secret_hash,client_name,redirect_uris,"
+        "grant_types,response_types,scope,token_endpoint_auth_method "
+        "FROM oauth_clients WHERE client_id=?", (str(client_id),)).fetchone()
+    connection.close()
+    if not row:
+        return None
+    return {
+        "client_id": row[0], "client_secret_hash": row[1] or "",
+        "client_name": row[2] or "", "redirect_uris": json.loads(row[3]),
+        "grant_types": json.loads(row[4]), "response_types": json.loads(row[5]),
+        "scope": row[6], "token_endpoint_auth_method": row[7],
+    }
+
+
+def create_oauth_code(code):
+    """Store one hashed, short-lived authorization code."""
+    connection = _open_database()
+    connection.execute(
+        "INSERT INTO oauth_codes (code_hash,client_id,user_email,redirect_uri,"
+        "scope,resource,code_challenge,expires_at,used_at) "
+        "VALUES (?,?,?,?,?,?,?,?,NULL)",
+        (code["code_hash"], code["client_id"], code["user_email"],
+         code["redirect_uri"], code["scope"], code["resource"],
+         code["code_challenge"], code["expires_at"]))
+    connection.commit()
+    connection.close()
+
+
+def consume_oauth_code(code_hash):
+    """Atomically mark a code used once and return it, or None."""
+    connection = _open_database()
+    cursor = connection.execute(
+        "UPDATE oauth_codes SET used_at=? WHERE code_hash=? AND used_at IS NULL",
+        (int(time.time()), str(code_hash)))
+    row = None
+    if cursor.rowcount:
+        row = connection.execute(
+            "SELECT client_id,user_email,redirect_uri,scope,resource,"
+            "code_challenge,expires_at FROM oauth_codes WHERE code_hash=?",
+            (str(code_hash),)).fetchone()
+    connection.commit()
+    connection.close()
+    if not row:
+        return None
+    return dict(zip(
+        ("client_id", "user_email", "redirect_uri", "scope", "resource",
+         "code_challenge", "expires_at"), row))
+
+
+def create_oauth_token(token):
+    """Store one hashed access or refresh token with expiry."""
+    connection = _open_database()
+    connection.execute(
+        "INSERT INTO oauth_tokens (token_hash,kind,client_id,user_email,scope,"
+        "resource,expires_at,created_at,revoked_at) VALUES (?,?,?,?,?,?,?,?,NULL)",
+        (token["token_hash"], token["kind"], token["client_id"],
+         token["user_email"], token["scope"], token["resource"],
+         token["expires_at"], int(time.time())))
+    connection.commit()
+    connection.close()
+
+
+def get_oauth_token(token_hash, kind):
+    """Return a live token row by hash + kind, or None."""
+    connection = _open_database()
+    row = connection.execute(
+        "SELECT client_id,user_email,scope,resource,expires_at "
+        "FROM oauth_tokens WHERE token_hash=? AND kind=? AND revoked_at IS NULL",
+        (str(token_hash), str(kind))).fetchone()
+    connection.close()
+    if not row:
+        return None
+    return dict(zip(
+        ("client_id", "user_email", "scope", "resource", "expires_at"), row))
+
+
+def consume_oauth_token(token_hash, kind):
+    """Atomically revoke a refresh token for rotation; return it or None."""
+    connection = _open_database()
+    cursor = connection.execute(
+        "UPDATE oauth_tokens SET revoked_at=? WHERE token_hash=? AND kind=? "
+        "AND revoked_at IS NULL",
+        (int(time.time()), str(token_hash), str(kind)))
+    row = None
+    if cursor.rowcount:
+        row = connection.execute(
+            "SELECT client_id,user_email,scope,resource,expires_at "
+            "FROM oauth_tokens WHERE token_hash=?", (str(token_hash),)).fetchone()
+    connection.commit()
+    connection.close()
+    if not row:
+        return None
+    return dict(zip(
+        ("client_id", "user_email", "scope", "resource", "expires_at"), row))
+
+
 def add_waitlist(email, joined_at):
     """Add one waitlist signup. Duplicate emails are allowed."""
     connection = _open_database()
@@ -885,6 +1027,11 @@ def table_rows(table_name, limit=500):
     if table_name == "api_keys":
         for row in rows:
             row["key_hash"] = "(hidden)"
+    if table_name in ("oauth_clients", "oauth_codes", "oauth_tokens"):
+        for row in rows:
+            for field in ("client_secret_hash", "code_hash", "token_hash"):
+                if field in row:
+                    row[field] = "(hidden)"
     return rows
 
 

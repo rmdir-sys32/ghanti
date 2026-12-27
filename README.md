@@ -45,10 +45,16 @@ Open http://localhost:8000 for the dashboard. Without Sarvam keys it runs in dry
 
 ## Connect your coding agent (remote MCP, no clone)
 
-Works with Claude Code, Claude Desktop, Codex, Cursor, and any MCP client that supports remote
+Works with ChatGPT, Claude Code, Claude Desktop, Codex, Cursor, and any MCP client that supports remote
 (streamable HTTP) servers. Generate a personal key in the dashboard **API keys**
 section, verify your phone, and set the key as the `GHANTI_PERSONAL_KEY`
 environment variable. Never paste the key into a shared config file.
+
+**ChatGPT** — add a custom connector named Ghanti with
+`https://ghanti.pi4labs.xyz/mcp`, choose **OAuth** (not No authentication),
+then sign in to Ghanti and allow the `ghanti.call` scope. No API key to
+paste: ChatGPT dynamically registers itself, Ghanti shows login + consent,
+and the issued token rings only your verified phone.
 
 **Claude Code** — run once, then restart Claude Code.
 
