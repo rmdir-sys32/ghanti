@@ -157,6 +157,9 @@ def test_legacy_migration_repeated_open_stays_one_row():
     auth = _verified_user(email)
     legacy_key = "gh_legacy-repeat-test-key"
     digest = hashlib.sha256(legacy_key.encode()).hexdigest()
+    # Neon/psycopg: LIKE pattern must escape % as %% or DB open crashes.
+    assert "agent-key:%%" in db._PostgresConnection._translate(
+        "SELECT k,v FROM kv WHERE k LIKE 'agent-key:%%'")
     db.set("agent-key:" + digest, email)
     for _ in range(3):
         db.tables()  # every DB open runs the migration

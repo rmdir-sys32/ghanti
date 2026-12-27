@@ -175,7 +175,9 @@ def _migrate_legacy_agent_keys(connection):
     re-opening the database cannot duplicate the legacy row.
     """
     rows = connection.execute(
-        "SELECT k,v FROM kv WHERE k LIKE 'agent-key:%'"
+        # %% : psycopg placeholder escape on Neon, still a
+        # LIKE wildcard on SQLite. A single % breaks Neon.
+        "SELECT k,v FROM kv WHERE k LIKE 'agent-key:%%'"
     ).fetchall()
     for kv_key, kv_value in rows:
         try:
