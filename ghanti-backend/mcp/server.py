@@ -29,7 +29,7 @@ import os
 import time
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP, Icon
 
 GHANTI_URL = os.getenv("GHANTI_URL", "http://localhost:8000").rstrip("/")
 _PERSONAL_KEY = os.getenv("GHANTI_PERSONAL_KEY", "")
@@ -37,9 +37,19 @@ _PERSONAL_KEY = os.getenv("GHANTI_PERSONAL_KEY", "")
 # backend resolves them to the owning account for every tool call.
 API_KEY_HEADERS = {"Authorization": "Bearer " + _PERSONAL_KEY} if _PERSONAL_KEY else {}
 
+# Public Ghanti logo (red Devanagari ghanti): MCP clients show it
+# next to the server name. Same file is the site favicon.
+GHANTI_ICON = Icon(
+    src="https://ghanti.pi4labs.xyz/ui/logo.svg",
+    mimeType="image/svg+xml",
+    sizes=["any"],
+)
+
 mcp = FastMCP(
     "Ghanti",
     instructions="Ghanti rings the owner's phone with a spoken summary and question, then returns their spoken reply.",
+    website_url="https://ghanti.pi4labs.xyz",
+    icons=[GHANTI_ICON],
 )
 
 

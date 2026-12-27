@@ -2,6 +2,7 @@
 Read bottom for pending. Only Completed / Progress.
 
 ## Completed
+- MCP icon: remote + local stdio FastMCP icons=[Ghanti logo https://ghanti.pi4labs.xyz/ui/logo.svg] + website_url, initialize serverInfo carries icon; /favicon.svg + /favicon.ico serve same logo, dashboard/login icon link. tests/test_mcp.py initialize icon + favicon. Pushed + deployed live.
 - Local: Connect tabs: client tabs (Claude Code/Desktop/Codex/Cursor/Generic) + Windows/macOS/Linux OS tabs for shell commands and Claude Desktop fallback; small Copy under visible block; keyboard accessible, localStorage remembers client/OS; README shell variants; cache-bust connect-tabs-20261227-2340. tests/test_mcp_clients.py static tests. Local only, hard refresh dev tunnel.
 - Local: Connect Claude Desktop: custom connector (Customize > Connectors > Add custom connector, public MCP URL, Request headers Authorization Bearer) + claude_desktop_config.json mcp-remote fallback; small Copy button under every Connect block (Claude Code/Desktop/Codex/Cursor/generic), cache-bust claude-desktop-20261227-2330. tests/test_mcp_clients.py static tests. Local only, hard refresh dev tunnel.
 - Local: Connect Claude Code install prominent first: Windows PowerShell $env:GHANTI_PERSONAL_KEY + claude mcp add --transport http header block with Copy Claude Code install button (inline handler, clipboard timeout, works before dashboard.txt rename; generic copy skips Claude box), Codex/Cursor/generic below, cache-bust claude-install-20261227-2324. tests/test_mcp_clients.py 5 static tests. Local only, hard refresh dev tunnel.
@@ -53,7 +54,7 @@ Read bottom for pending. Only Completed / Progress.
 - Latest backend+UI deployed to VM ghanti.pi4labs.xyz, GHANTI_ENV=prod, ask_coding_agent API tool committed in Sarvam agent v2 (answer field, 30s wait)
 - Sarvam 422 outbound fix: https PUBLIC_BASE_URL, app_version 2, undefined context variable removed, Sarvam error body kept in trace, mock 422 test
 - Sarvam Checkpoint 1 + Checkpoint 2 forms done; products Voice Agents + Bulbul + Saaras (1.05B model, not 105B)
-- Ghanti MCP (display name Ghanti): clients connect by URL https://ghanti.pi4labs.xyz/mcp, no clone/install, tools call_me/wait_for_result/answer_question
+- Remote MCP: Codex connects by URL https://ghanti.pi4labs.xyz/mcp, no clone/install, tools call_me/wait_for_result/answer_question
 - Delete call log entries: Delete button per call with confirm, DELETE /api/calls/{id} removes call + trace + pending question
 - Call log always shows full table (loading skeleton / No calls yet / error), Connect cards only on Connect page, cache-busted dashboard JS/CSS
 - Root / serves styled landing page (CSS/logo via /ui/) with Sign up / Sign in buttons to login, no waitlist form; dashboard/login unchanged

@@ -123,6 +123,13 @@ def health_check():
     }
 
 
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon():
+    """Ghanti logo as favicon (browsers ask for /favicon.ico)."""
+    return FileResponse(config.UI / "logo.svg", media_type="image/svg+xml")
+
+
 # Remote MCP for coding agents: https://ghanti.pi4labs.xyz/mcp
 app.mount("/mcp", remote_mcp.mcp.streamable_http_app())
 

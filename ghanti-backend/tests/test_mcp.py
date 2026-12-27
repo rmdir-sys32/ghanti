@@ -74,7 +74,6 @@ def test_remote_mcp_header_variants_and_revoked_key():
                     {"X-API-Key": key}):
         r = _mcp_post(headers)
         assert r.status_code == 200, (headers.keys(), r.text)
-        assert '"name":"Ghanti"' in r.text.replace(" ", "")
         assert v.identity(list(headers.values())[0]) == "mcp-headers@example.com"
     # No key / wrong key: 401 before any tool runs.
     assert _mcp_post({}).status_code == 401
@@ -83,6 +82,23 @@ def test_remote_mcp_header_variants_and_revoked_key():
     assert c.delete("/api/api-keys/" + made["id"], headers=auth).status_code == 200
     assert _mcp_post({"Authorization": "Bearer " + key}).status_code == 401
     assert _mcp_post({"X-API-Key": key}).status_code == 401
+
+
+def test_mcp_initialize_name_icon_and_favicon():
+    auth = _user("mcp-icon@example.com", "+919333333334")
+    key = _key(auth)["key"]
+    r = _mcp_post({"Authorization": "Bearer " + key})
+    assert r.status_code == 200, r.text
+    assert '"name":"Ghanti"' in r.text.replace(" ", "")
+    # serverInfo icons: public Ghanti logo, clients show it by the name.
+    assert "https://ghanti.pi4labs.xyz/ui/logo.svg" in r.text
+    assert "image/svg+xml" in r.text
+    assert remote_mcp.mcp.icons[0].src.endswith("/ui/logo.svg")
+    # Favicon routes serve the same logo, no auth.
+    for path in ("/favicon.svg", "/favicon.ico", "/ui/logo.svg"):
+        fav = c.get(path)
+        assert fav.status_code == 200, path
+        assert "image/svg+xml" in fav.headers["content-type"]
 
 
 def test_remote_mcp_tools_list_all_four_no_event():
@@ -239,6 +255,8 @@ def test_local_stdio_mcp_sends_personal_key_and_detail():
         os.environ.pop("GHANTI_PERSONAL_KEY", None)
         os.environ.pop("GHANTI_URL", None)
     assert module.API_KEY_HEADERS == {"Authorization": "Bearer gh_localtestkey"}
+    assert module.mcp.name == "Ghanti"
+    assert module.mcp.icons[0].src == "https://ghanti.pi4labs.xyz/ui/logo.svg"
     # Backend refusal detail reaches the coding agent, not a bare 403.
     class Resp:
         status_code = 403
