@@ -1,0 +1,3 @@
+pytest
+httpx
+postgresql-binaries; sys_platform != "win32"

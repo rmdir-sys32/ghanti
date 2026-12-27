@@ -12,7 +12,7 @@ Where the code lives (Django-style feature folders):
 - calls/        one call end to end: routes, logic, sarvam, ask/simulate
 - auth/         signup/login routes + logic
 - admin/        waitlist + hidden super-admin routes
-- db.py         SQLite storage, schemas.py request shapes, config.py env
+- db.py         Neon Postgres storage, schemas.py request shapes, config.py env
 - Views are the ghanti-ui HTML pages, served at /ui.
 
 Until the Sarvam env vars are set, calls run in dry-run mode: the full
@@ -54,6 +54,10 @@ app.add_middleware(
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     ],
+    # Ngrok tunnels for local stranger testing (docs/ngrok-local-test.md):
+    # the dashboard itself uses relative URLs, so this only matters if a
+    # page on another origin calls this API through the tunnel.
+    allow_origin_regex=r"https://[a-z0-9-]+\.ngrok(-free)?\.(app|io)",
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
@@ -93,9 +97,16 @@ def health_check():
     dry_run=True means Sarvam is not configured yet, so trigger requests
     are recorded but no phone actually rings.
     """
+    from calls import sarvam
+    missing = sarvam.missing_config()
     return {
         "ok": True,
-        "dry_run": not bool(config.SARVAM_API_KEY and config.SARVAM_APP_ID),
+        "dry_run": bool(missing),
+        # Names only, never values: absent/empty means real calls ring.
+        "sarvam_missing": missing,
+        # True only for a Voice Agents workspace key (sk_samvaad_...).
+        # A core Sarvam sk_ key gets 401 from the outbound API.
+        "sarvam_key_is_voice_agents": config.SARVAM_API_KEY.startswith("sk_samvaad_"),
         "env": config.GHANTI_ENV,
         "db": config.DATABASE_LABEL,
     }

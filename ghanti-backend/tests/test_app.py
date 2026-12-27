@@ -8,7 +8,8 @@ test_owner = "verified@example.com"
 test_auth = {"Authorization":"Bearer "+make_jwt(test_owner)}
 c=TestClient(app.app, headers=test_auth)
 def seed_verified():
-    db.set("verified-phone:"+test_owner, {"owner_name":"Tester","owner_phone_number":"+919999999999"})
+    db.add_user(test_owner, "test-hash", "Tester")
+    db.save_verified_phone(test_owner, "Tester", "+919999999999")
 seed_verified()  # mocked verification: text test needs verified destination, no OTP call
 
 def test_health(): assert c.get("/health").json()["ok"]
@@ -69,27 +70,23 @@ def test_demo_limit_counts_actual_calls_only():
     c.post("/api/sample-call")
     c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"})
     assert c.get("/api/settings").json()["calls_used"]==before
-def test_dev_prod_database_swap_same_schema():
-    import importlib, os, sqlite3
-    import config, db
-    assert c.get("/health").json()["env"] in ("dev","prod")
-    paths={}
-    for env in ("dev","prod"):
-        os.environ["GHANTI_ENV"]=env; os.environ.pop("GHANTI_DB_PATH",None)
-        importlib.reload(config); paths[env]=config.DATABASE_PATH
-        assert paths[env].name==f"ghanti-{env}.db"
-    assert paths["dev"]!=paths["prod"]
-    schemas=[]
-    for path in paths.values():
-        conn=sqlite3.connect(path); db._open_database.__globals__["DATABASE_PATH"]=path
-        # create schema in this file via a fresh connection using db DDL path
-        conn.close()
-    # both files get identical tables when opened through db module
-    for env,path in paths.items():
-        os.environ["GHANTI_ENV"]=env; importlib.reload(config); importlib.reload(db)
-        names={t["name"] for t in db.tables()}; schemas.append(names)
-    assert schemas[0]==schemas[1]>={"calls","users","waitlist","kv"}
-    os.environ["GHANTI_ENV"]="dev"; importlib.reload(config); importlib.reload(db)
+def test_neon_only_dev_prod_branches():
+    # Neon only: health says env label + neon-postgres, no SQLite file.
+    health = c.get("/health").json()
+    assert health["env"] in ("dev", "prod") and health["db"] == "neon-postgres"
+    import config
+    assert config.DATABASE_LABEL == "neon-postgres"
+    assert not hasattr(config, "DATABASE_PATH")
+    # Missing DATABASE_URL = clear startup error, no fallback.
+    import subprocess, sys
+    env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+    env["GHANTI_ENV"] = "dev"
+    run = subprocess.run([sys.executable, "-c", "import config"],
+                         capture_output=True, text=True, env=env,
+                         cwd=str(config.ROOT))
+    assert run.returncode != 0
+    assert "DATABASE_URL is required" in run.stderr
+    assert "Neon production branch" in run.stderr
 def test_dotenv_file_is_loaded():
     # GHANTI_ENV in ghanti-backend/.env must actually take effect:
     # config._load_dotenv_file reads KEY=value lines, real env wins.
@@ -172,10 +169,10 @@ def test_no_second_call_or_test_while_one_running():
     assert 'id="callBtn"' in html and 'id="simBtn"' in html and "Running..." in js and "syncRunButtons" in js
 
 def test_no_jerry_rigs_left_in_touched_flow():
-    import db, sqlite3
-    conn=sqlite3.connect(db.DATABASE_PATH)
-    cols=[r[1] for r in conn.execute("PRAGMA table_info(calls)")]
-    tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    import db
+    conn=db._open_database()
+    cols=db._column_names(conn, "calls")
+    tables=set(db._table_names(conn))
     conn.close()
     assert "event" not in cols and "pending_questions" in tables
     assert not hasattr(db,"save_calls")
@@ -266,8 +263,7 @@ def test_sarvam_payload_and_422_detail(monkeypatch=None):
 
 
 def test_neon_postgres_sql_translation():
-    # DATABASE_URL switches db.py to Neon Postgres; the wrapper must
-    # translate SQLite-isms so the same SQL runs on both databases.
+    # Neon Postgres only; the wrapper translates shorthand SQL forms.
     import db
     t = db._PostgresConnection._translate
     assert t("SELECT * FROM calls WHERE id=?") == "SELECT * FROM calls WHERE id=%s"
@@ -303,8 +299,10 @@ def test_call_log_isolated_per_user():
     from fastapi import HTTPException
     alice = {"Authorization":"Bearer "+make_jwt("alice-log@example.com")}
     bob = {"Authorization":"Bearer "+make_jwt("bob-log@example.com")}
-    db.set("verified-phone:alice-log@example.com", {"owner_name":"Alice","owner_phone_number":"+919111111111"})
-    db.set("verified-phone:bob-log@example.com", {"owner_name":"Bob","owner_phone_number":"+919222222222"})
+    db.add_user("alice-log@example.com", "test-hash", "Alice")
+    db.add_user("bob-log@example.com", "test-hash", "Bob")
+    db.save_verified_phone("alice-log@example.com", "Alice", "+919111111111")
+    db.save_verified_phone("bob-log@example.com", "Bob", "+919222222222")
     a = c.post("/api/sample-call", headers=alice).json()
     b = c.post("/api/simulate", json={"summary":"bob only","question":"ok?","conversation":"You: yes"}, headers=bob).json()
     assert a["owner_email"] == "alice-log@example.com"

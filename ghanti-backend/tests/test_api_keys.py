@@ -21,8 +21,7 @@ c = TestClient(app.app)
 def _verified_user(email):
     """Signed-in + phone-verified user (mocked verification, no call)."""
     c.post("/api/signup", json={"name": "Key User", "email": email, "password": "secret123"})
-    db.set("verified-phone:" + email,
-           {"owner_name": "Key User", "owner_phone_number": "+919999999999"})
+    db.save_verified_phone(email, "Key User", "+919999999999")
     return {"Authorization": "Bearer " + make_jwt(email)}
 
 
@@ -193,7 +192,7 @@ def test_existing_duplicate_rows_deduped_revoked_stays_revoked():
     (the active copy, earliest created), merges revoked_at so the
     key stays revoked, and adds the owner+hash unique index.
     """
-    import sqlite3
+    import psycopg
 
     email = "keys-duplicates@example.com"
     auth = _verified_user(email)
@@ -240,7 +239,7 @@ def test_existing_duplicate_rows_deduped_revoked_stays_revoked():
         )
         conn.commit()
         assert False, "duplicate owner+hash insert must fail"
-    except sqlite3.IntegrityError:
+    except psycopg.IntegrityError:
         conn.rollback() if hasattr(conn, "rollback") else None
     conn.close()
     listed = c.get("/api/api-keys", headers=auth).json()["keys"]

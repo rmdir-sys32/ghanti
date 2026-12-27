@@ -41,12 +41,12 @@ Instructions from Alien/Tabish for every agent working in this repo. Follow stri
 ## How to write code here
 - Keep it simple. Bare minimum that works is fine. Smallest working change; no over-engineering.
 - Backend is the important core. UI is a small demo/dashboard.
-- The FastAPI backend uses Django-style feature folders and supports Neon Postgres and SQLite.
+- The FastAPI backend uses Django-style feature folders and Neon Postgres only (SQLite dead, no fallback).
   - `ghanti-backend/app.py` — app wiring only.
   - `ghanti-backend/calls/` — call routes, logic, Sarvam, ask loop.
   - `ghanti-backend/auth/` — signup/login logic + routes.
   - `ghanti-backend/admin/` — hidden admin routes.
-  - `ghanti-backend/db.py` uses Neon Postgres when `DATABASE_URL` is set. Otherwise `GHANTI_ENV=dev|prod` selects the default SQLite file. Restart after changing configuration and check `/health`. For tests, use an isolated database and disable real calls.
+  - `ghanti-backend/db.py` is Neon-only: `DATABASE_URL` is required or startup fails. One branch for now: local `GHANTI_ENV=dev` and VM `GHANTI_ENV=prod` both use the Neon production branch pooled `DATABASE_URL` (env is only a label, data shared).
   - Views = `ghanti-ui/` HTML.
 - Python MCP runs remotely at `/mcp` via `ghanti-backend/remote_mcp.py` or locally via `ghanti-backend/mcp/server.py`. Use `call_me`, then loop on `wait_for_result`. Answer live questions with `answer_question` and read the saved result with `get_call_result`.
 - Frontend: plain HTML/CSS/JS only for landing, login, dashboard. No Next.js, no React, no shadcn for the hackathon.

@@ -12,9 +12,20 @@ def account(monkeypatch):
     records = {}
     monkeypatch.setattr(v.db, "get", lambda key, default: records.get(key, default))
     monkeypatch.setattr(v.db, "set", records.__setitem__)
+    # Verified phone lives in users columns: real rows, reset per test
+    # so a previous test's verified number cannot leak into this one.
+    for owner in ("alice", "bob", "stranger"):
+        v.db.add_user(owner, "test-hash", "")
+        conn = v.db._open_database()
+        conn.execute("UPDATE users SET name='', phone_number='', "
+                     "phone_verified_at=NULL WHERE email=?", (owner,))
+        conn.commit(); conn.close()
     monkeypatch.setattr(v, "pending", {})
-    monkeypatch.setattr(v, "recent", [])
     monkeypatch.setattr(v, "failed_confirms", {})
+    for name in ("SARVAM_API_KEY","SARVAM_ORG_ID","SARVAM_WORKSPACE_ID",
+                 "SARVAM_APP_ID","SARVAM_CONNECTION_ID","AGENT_PHONE_NUMBER"):
+        monkeypatch.setattr(v.config, name, "test")
+    monkeypatch.setattr(v.config, "PUBLIC_BASE_URL", "https://abc.ngrok-free.app")
     async def dial(call, name):
         return {"attempt_id":"mock"}
     monkeypatch.setattr(v.sarvam, "place_sarvam_call", dial)
@@ -47,12 +58,13 @@ def test_expiry_retries_and_validation(account):
     c, records=account
     assert start(c,"bad").status_code==400
     assert start(c).status_code==200
-    assert start(c).status_code==429
+    # No request limit: immediate re-request always allowed.
+    assert start(c).status_code==200
     code=v.pending["alice"]["code"]
     for _ in range(5):
         assert confirm(c,"bad").status_code==400
     assert confirm(c,code).status_code==400
-    v.recent.clear()
+    # Tries exhausted for that code, but a new request still works.
     assert start(c).status_code==200
     v.pending["alice"]["expires"]=time.monotonic()-1
     assert confirm(c,v.pending["alice"]["code"]).status_code==400
@@ -99,7 +111,7 @@ def test_master_code_empty_saved_name_no_pending(account,monkeypatch):
     # Exact reported case: saved owner_name empty, phone not set, no
     # pending OTP call, name + phone supplied in the Settings form.
     c, records = account
-    monkeypatch.setattr(v.db, "get_user", lambda owner: {"email":owner,"name":""})
+    # Fixture reset alice: name empty, phone columns empty.
     test_code = "master-test-code"
     salt = b"test-salt-123456"
     digest = hashlib.pbkdf2_hmac("sha256", test_code.encode(), salt, 1000)
@@ -120,8 +132,8 @@ def test_master_code_empty_saved_name_no_pending(account,monkeypatch):
     assert "verification_calls_used" not in records
 
 def test_master_code_bypasses_all_call_limits(account,monkeypatch):
-    # Every limit exhausted: verification-call rate, failed confirms,
-    # and the persisted demo counter. Master code still verifies,
+    # Failed confirms and the persisted demo counter exhausted.
+    # Master code still verifies,
     # with no pending OTP and no dial.
     c, records = account
     test_code = "master-test-code"
@@ -135,10 +147,9 @@ def test_master_code_bypasses_all_call_limits(account,monkeypatch):
         return {"attempt_id":"mock"}
     monkeypatch.setattr(v.sarvam, "place_sarvam_call", dial)
     now = time.monotonic()
-    v.recent.extend([(now, "alice", phone)] * 7)
     v.failed_confirms["alice"] = [now] * 10
     records["verification_calls_used"] = 7
-    # Normal voice OTP is still limited.
+    # Demo actual-call limit still blocks a normal voice OTP call.
     assert start(c).status_code == 429
     assert not dials
     # Master code bypasses all of it and does not dial or count.
@@ -147,3 +158,94 @@ def test_master_code_bypasses_all_call_limits(account,monkeypatch):
     assert r.status_code == 200, r.text
     assert v.profile("alice") == {"owner_name":"Alice","owner_phone_number":phone}
     assert records["verification_calls_used"] == 7 and not dials
+
+def test_no_verification_request_limit_at_all(account, monkeypatch):
+    # No cooldown/hourly/global/per-account/per-phone request limit:
+    # repeated requests for the same account + number, and a stranger
+    # on the same number, never get 429 (Sarvam mocked).
+    c, records = account
+    # Isolate from the separate demo actual-call limit (unchanged).
+    monkeypatch.setattr(v.config, "DEMO_CALL_LIMIT", 0)
+    for _ in range(10):
+        assert start(c).status_code == 200
+    stranger = TestClient(app, headers={"Authorization": "Bearer " + make_jwt("stranger")})
+    for _ in range(5):
+        r = stranger.post("/api/settings", json={"owner_name": "Stranger", "owner_phone_number": phone})
+        assert r.status_code == 200, r.text
+    assert "stranger" in v.pending
+
+def test_ngrok_cors_preflight(account):
+    c, records = account
+    for origin in ("https://abc-123.ngrok-free.app", "https://abc123.ngrok.io"):
+        r = c.options("/api/settings", headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+        })
+        assert r.status_code == 200, (origin, r.text)
+        assert r.headers.get("access-control-allow-origin") == origin
+    r = c.options("/api/settings", headers={
+        "Origin": "https://evil.example.com",
+        "Access-Control-Request-Method": "POST",
+    })
+    assert r.headers.get("access-control-allow-origin") != "https://evil.example.com"
+
+def test_verification_503_reason_config_and_provider(account, monkeypatch):
+    c, records = account
+    # Local backend, Sarvam env missing + PUBLIC_BASE_URL localhost
+    # (ngrok stranger case): 503 names what to set, no dial, no save.
+    for name in ("SARVAM_API_KEY","SARVAM_ORG_ID","SARVAM_WORKSPACE_ID",
+                 "SARVAM_APP_ID","SARVAM_CONNECTION_ID","AGENT_PHONE_NUMBER"):
+        monkeypatch.setattr(v.config, name, "")
+    monkeypatch.setattr(v.config, "PUBLIC_BASE_URL", "http://localhost:8000")
+    dials = []
+    async def dial(call, name):
+        dials.append(call); return {"attempt_id":"mock"}
+    monkeypatch.setattr(v.sarvam, "place_sarvam_call", dial)
+    r = start(c)
+    assert r.status_code == 503, r.text
+    detail = r.json()["detail"]
+    assert "SARVAM_API_KEY" in detail and "PUBLIC_BASE_URL" in detail
+    assert "ngrok" in detail and "master code" in detail
+    assert not dials and not records and not v.pending
+    health = c.get("/health").json()
+    assert health["dry_run"] is True and "SARVAM_API_KEY" in health["sarvam_missing"]
+    # Configured with ngrok https base, provider rejects: category only.
+    for name in ("SARVAM_API_KEY","SARVAM_ORG_ID","SARVAM_WORKSPACE_ID",
+                 "SARVAM_APP_ID","SARVAM_CONNECTION_ID","AGENT_PHONE_NUMBER"):
+        monkeypatch.setattr(v.config, name, "set")
+    monkeypatch.setattr(v.config, "PUBLIC_BASE_URL", "https://abc.ngrok-free.app")
+    async def reject(call, name):
+        raise RuntimeError("Sarvam outbound 422: secret-ish provider body")
+    monkeypatch.setattr(v.sarvam, "place_sarvam_call", reject)
+    r = start(c)
+    assert r.status_code == 503 and "422" in r.json()["detail"]
+    assert "provider body" not in r.json()["detail"]
+    assert not records and not v.pending
+    # Network failure category.
+    async def down(call, name):
+        raise ConnectionError("boom")
+    monkeypatch.setattr(v.sarvam, "place_sarvam_call", down)
+    r = start(c)
+    assert r.status_code == 503 and "could not reach Sarvam" in r.json()["detail"]
+
+
+def test_verification_401_auth_detail(account, monkeypatch):
+    c, records = account
+    for name in ("SARVAM_API_KEY","SARVAM_ORG_ID","SARVAM_WORKSPACE_ID",
+                 "SARVAM_APP_ID","SARVAM_CONNECTION_ID","AGENT_PHONE_NUMBER"):
+        monkeypatch.setattr(v.config, name, "set")
+    monkeypatch.setattr(v.config, "PUBLIC_BASE_URL", "https://abc.ngrok-free.app")
+    async def reject(call, name):
+        raise RuntimeError("Sarvam outbound 401: secret-ish provider body")
+    monkeypatch.setattr(v.sarvam, "place_sarvam_call", reject)
+    r = start(c)
+    assert r.status_code == 503, r.text
+    detail = r.json()["detail"]
+    assert "401 auth" in detail and "sk_samvaad_" in detail
+    assert "SARVAM_ORG_ID" in detail and "SARVAM_CONNECTION_ID" in detail
+    assert "provider body" not in detail
+    assert not records and not v.pending
+    health = c.get("/health").json()
+    assert health["sarvam_key_is_voice_agents"] is False
+    monkeypatch.setattr(v.config, "SARVAM_API_KEY", "sk_samvaad_mock")
+    assert c.get("/health").json()["sarvam_key_is_voice_agents"] is True

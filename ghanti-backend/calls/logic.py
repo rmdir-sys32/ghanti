@@ -69,18 +69,6 @@ def save_call(call):
     store.save_call(call)
 
 
-def load_settings():
-    """Return owner settings, falling back to the values from config. store is the database"""
-    return store.get(
-        "settings",
-        {
-            "owner_name": config.OWNER_NAME,
-            "owner_phone_number": config.OWNER_PHONE_NUMBER,
-        },
-    )
-
-
-
 def check_key(key: str):
     """Raise HTTP 401 if an API key is configured and this key is wrong."""
     if config.GHANTI_API_KEY and key != config.GHANTI_API_KEY:

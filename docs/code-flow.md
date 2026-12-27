@@ -30,7 +30,7 @@ flowchart TD
         pending["pending_questions row per call<br/>call_id, id, question, answer, created_at"]
         simulate["simulate_conversation(simulate_request)<br/>conversation text in, trace + tool_calls out"]
     end
-    subgraph DB["db.py - SQLite data/ghanti-dev.db or ghanti-prod.db (GHANTI_ENV)"]
+    subgraph DB["db.py - Neon Postgres production branch (dev + prod, one branch)"]
         save_call["save_call(call) upsert one row"]
         load_calls["load_calls() -> calls list"]
         tables["tables: calls, call_traces, pending_questions, users, waitlist, kv"]

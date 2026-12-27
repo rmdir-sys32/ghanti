@@ -1,5 +1,6 @@
 """Voice verification for the single-worker MVP. Restarting clears pending codes."""
 import asyncio
+import logging
 import base64
 import hashlib
 import re
@@ -14,9 +15,9 @@ from calls import sarvam
 
 mcp_owner = ContextVar("mcp_owner", default="")
 pending = {}
-recent = []
 failed_confirms = {}  # owner -> [monotonic times], master-code guessing guard
 lock = asyncio.Lock()
+log = logging.getLogger(__name__)
 
 
 def _is_master_code(code):
@@ -87,7 +88,25 @@ def identity(header):
 
 
 def profile(owner):
-    return db.get("verified-phone:" + owner, {}) if owner else {}
+    """Verified destination from users columns only (no kv fallback).
+
+    Legacy kv rows are backfilled into the columns and deleted on
+    DB open (db._migrate_verified_phones), so reading columns is
+    enough and a deleted/stale kv row can never resurrect a number.
+    """
+    user = db.get_user(owner) if owner else None
+    if not user or not user.get("phone_number"):
+        return {}
+    return {
+        "owner_name": user.get("name", ""),
+        "owner_phone_number": user["phone_number"],
+    }
+
+
+def _save_verified(owner, name, phone):
+    """Write verified phone to users columns; account must exist."""
+    if not db.save_verified_phone(owner, name, phone):
+        raise HTTPException(400, "Account not found. Sign up again, then verify.")
 
 
 def signup_name(owner):
@@ -119,21 +138,50 @@ async def start(owner, name, phone):
         for old_owner in list(pending):
             if pending[old_owner]["expires"] <= now:
                 del pending[old_owner]
-        recent[:] = [item for item in recent if now-item[0] < 3600]
-        if len(recent) >= 7 or sum(1 for _, user, number in recent if user == owner or number == phone) >= 3 or any(now-t < 60 and (u == owner or n == phone) for t,u,n in recent):
-            raise HTTPException(429, "Verification call limit reached. Try again later.")
-        recent.append((now, owner, phone))
+        # No verification request limit at all: no cooldown, hourly,
+        # global, per-account or per-phone cap. A new code can always
+        # be requested; only the given code's expiry/tries apply.
         code = f"{secrets.randbelow(1000000):06d}"
         challenge = dict(phone=phone, name=name, code=code, expires=now+300, tries=5, ready=False)
         pending[owner] = challenge
+    missing = sarvam.missing_config()
+    if missing:
+        # Local backend without Sarvam env (or PUBLIC_BASE_URL still
+        # localhost through ngrok): no call can ring. Say exactly
+        # which names to set instead of a generic 503.
+        if pending.get(owner) is challenge:
+            pending.pop(owner)
+        raise HTTPException(503, "Verification call unavailable: Sarvam is not configured on this backend (missing: " + ", ".join(missing) + "). Number not saved. Owner: set these in ghanti-backend/.env and restart the backend, or verify with the master code.")
     try:
         result = await sarvam.place_sarvam_call(dict(id="otp-"+secrets.token_hex(16), phone_number=phone, agent_name="Ghanti verification", summary="Your Ghanti verification code is " + " ".join(code), question=""), name)
         if result.get("dry_run") or not result.get("attempt_id"):
             raise ValueError("No verification call placed")
-    except Exception:
+    except Exception as error:
         if pending.get(owner) is challenge:
             pending.pop(owner)
-        raise HTTPException(503, "Verification call unavailable. Number not saved.")
+        # Reason category only in the response; full provider detail
+        # stays in the server log (it can echo phone numbers).
+        log.warning("verification call failed for %s: %s", owner, error)
+        match = re.search(r"Sarvam outbound (\d{3})", str(error))
+        if match and match.group(1) in ("401", "403"):
+            # Sarvam 401 = X-API-Key not valid for this org/workspace.
+            # Header/payload are the documented ones and the same code
+            # rings from the VM, so the local .env set is mismatched:
+            # wrong key type (core sk_ vs Voice Agents sk_samvaad_) or
+            # org/workspace/app/connection from a different workspace.
+            detail = ("Verification call unavailable: Sarvam rejected the call "
+                      f"({match.group(1)} auth). Number not saved. Owner: SARVAM_API_KEY must be the "
+                      "Voice Agents workspace key (sk_samvaad_...) and SARVAM_ORG_ID, "
+                      "SARVAM_WORKSPACE_ID, SARVAM_APP_ID, SARVAM_APP_VERSION=2, "
+                      "SARVAM_CONNECTION_ID, AGENT_PHONE_NUMBER must all be the exact "
+                      "same set as the VM .env; restart the backend after fixing.")
+        elif match:
+            detail = f"Verification call unavailable: Sarvam rejected the call ({match.group(1)}). Number not saved."
+        elif isinstance(error, ValueError):
+            detail = "Verification call unavailable: no call was placed (dry-run/config). Number not saved."
+        else:
+            detail = "Verification call unavailable: could not reach Sarvam. Number not saved."
+        raise HTTPException(503, detail + " Try again, or verify with the master code.")
     db.set("verification_calls_used", db.get("verification_calls_used", 0) + 1)
     challenge["ready"] = True
     return {"message":"Enter the six digits spoken on the call. This number has not been saved."}
@@ -160,7 +208,7 @@ async def confirm(owner, code, name="", phone=""):
                 name or (c or {}).get("name", "") or signup_name(owner),
                 phone or (c or {}).get("phone", ""),
             )
-            db.set("verified-phone:"+owner, {"owner_name":clean_name,"owner_phone_number":clean_phone})
+            _save_verified(owner, clean_name, clean_phone)
             pending.pop(owner, None)
             failed_confirms.pop(owner, None)
             return {"message":"Phone verified and saved."}
@@ -177,7 +225,7 @@ async def confirm(owner, code, name="", phone=""):
             if not c["tries"]:
                 pending.pop(owner)
             raise HTTPException(400, "Incorrect code. Number not saved.")
-        db.set("verified-phone:"+owner, {"owner_name":c["name"],"owner_phone_number":c["phone"]})
+        _save_verified(owner, c["name"], c["phone"])
         pending.pop(owner)
         failed_confirms.pop(owner, None)
     return {"message":"Phone verified and saved."}

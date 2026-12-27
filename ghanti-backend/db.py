@@ -1,13 +1,15 @@
-"""Database: all Ghanti storage in one file (Neon Postgres or SQLite).
+"""Database: all Ghanti storage in Neon Postgres only.
 
-DATABASE_URL set -> Neon Postgres (psycopg, pooled URL for app traffic).
-No DATABASE_URL -> local SQLite dev/prod files, same tables either way.
+DATABASE_URL is required (config.py fails startup without it):
+local dev and VM prod both use the Neon production branch for now
+(one shared branch, GHANTI_ENV is only a label). SQLite is dead.
 
 What is stored where:
 - calls    one row per phone call (summary, status, owner's spoken
            reply, transcript, owner_email). This is the call history;
            each user only ever sees rows with their own owner_email.
-- users    one row per account (email + password hash, never plain text).
+- users    one row per account (email + password hash, never plain
+           text, signup name, verified phone_number + phone_verified_at).
 - waitlist one row per waitlist signup from the landing page.
 - call_traces one row per real step that actually ran for a call
            (trigger, Sarvam request/response, webhook, tool calls,
@@ -21,8 +23,9 @@ What is stored where:
            label, created/last-used/revoked times. Auth hashes the
            presented key and looks for an active row on every request,
            so deleting/revoking a key stops it immediately (no cache).
-- kv       single values that do not need their own table: owner
-           settings. Values are stored as JSON text.
+- kv       proper single values only (verification_calls_used counter).
+           Legacy verified-phone/agent-key rows are migrated into
+           users/api_keys on open and deleted; no new phone writes here.
 - pending_questions one row per call: the owner's unanswered mid-call
            question and the coding agent's answer when it arrives.
 
@@ -34,24 +37,20 @@ Table and column names are the saved-data format: do not rename them.
 
 import hashlib
 import json
-import sqlite3
 import time
 import uuid
 from pathlib import Path
 
 import config
 
-# Database file chosen in config.py: GHANTI_ENV=dev|prod swaps between
-# data/ghanti-dev.db and data/ghanti-prod.db, same schema either way.
-DATABASE_PATH = config.DATABASE_PATH
 DATABASE_URL = config.DATABASE_URL
-IS_POSTGRES = bool(DATABASE_URL)
+IS_POSTGRES = True  # Neon only; kept for migrate_to_neon.py checks.
 
 
 class _PostgresConnection:
     """Thin wrapper so the SQL below runs on Postgres unchanged.
 
-    Translates the few SQLite-isms used here: ? placeholders,
+    Translates the few shorthand forms used here: ? placeholders,
     INSERT OR REPLACE / OR IGNORE, AUTOINCREMENT. Everything else
     (TEXT/INTEGER/REAL columns, ON CONFLICT) is standard SQL.
     """
@@ -93,6 +92,9 @@ class _PostgresConnection:
 
     def commit(self):
         self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
 
     def close(self):
         self._conn.close()
@@ -176,7 +178,7 @@ def _migrate_legacy_agent_keys(connection):
     """
     rows = connection.execute(
         # %% : psycopg placeholder escape on Neon, still a
-        # LIKE wildcard on SQLite. A single % breaks Neon.
+        # A single % breaks psycopg on Neon.
         "SELECT k,v FROM kv WHERE k LIKE 'agent-key:%%'"
     ).fetchall()
     for kv_key, kv_value in rows:
@@ -207,30 +209,62 @@ def _migrate_legacy_agent_keys(connection):
         connection.execute("DELETE FROM kv WHERE k=?", (kv_key,))
 
 
+
+def _migrate_verified_phones(connection):
+    """Move legacy kv verified-phone rows into users columns, then delete.
+
+    Old shape: kv key "verified-phone:<email>" -> JSON
+    {owner_name, owner_phone_number}. Runs on every DB open, so it
+    must be idempotent: a row is deleted only after its phone is in
+    users.phone_number, and an already-filled column (newer verify)
+    is never overwritten by stale kv. Rows whose account does not
+    exist yet are left untouched (not read anywhere) so nothing is
+    lost; a later open, after signup, backfills and deletes them.
+    phone_verified_at for backfilled rows is the migration time,
+    the original verify time was never stored in kv.
+    """
+    rows = connection.execute(
+        # %% escape: see _migrate_legacy_agent_keys.
+        "SELECT k,v FROM kv WHERE k LIKE 'verified-phone:%%'"
+    ).fetchall()
+    for kv_key, kv_value in rows:
+        owner = kv_key.removeprefix("verified-phone:").strip().lower()
+        try:
+            saved = json.loads(kv_value)
+            phone = str(saved.get("owner_phone_number", "")).strip()
+            name = str(saved.get("owner_name", "")).strip()
+        except Exception:
+            continue  # Damaged row: leave it, never crash DB open.
+        if not owner or not phone:
+            continue
+        user = connection.execute(
+            "SELECT name, phone_number FROM users WHERE lower(email)=?",
+            (owner,),
+        ).fetchone()
+        if not user:
+            continue  # No account yet: keep row, backfill later.
+        if not user[1]:
+            connection.execute(
+                "UPDATE users SET phone_number=?, "
+                "phone_verified_at=COALESCE(phone_verified_at, ?), "
+                "name=CASE WHEN name IS NULL OR name='' THEN ? ELSE name END "
+                "WHERE lower(email)=?",
+                (phone, int(time.time()), name, owner),
+            )
+        connection.execute("DELETE FROM kv WHERE k=?", (kv_key,))
+
+
 def _open_database():
     """Open the database and make sure every table exists.
 
     Runs on every store call: simple and safe at this scale, and it
     means a fresh deploy needs no separate setup step.
     """
-    if IS_POSTGRES:
-        connection = _PostgresConnection(DATABASE_URL)
-    else:
-        connection = sqlite3.connect(DATABASE_PATH)
+    connection = _PostgresConnection(DATABASE_URL)
     connection.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
     connection.execute(
         "CREATE TABLE IF NOT EXISTS waitlist (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL)"
     )
-    if not IS_POSTGRES:
-        waitlist_table_sql = connection.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='waitlist'"
-        ).fetchone()[0]
-        if "UNIQUE" in waitlist_table_sql.upper():
-            # Old waitlist tables made email UNIQUE, so joining twice crashed.
-            # Rebuild the table without that rule, keeping every existing row.
-            connection.executescript(
-                "CREATE TABLE waitlist_new (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL); INSERT INTO waitlist_new SELECT * FROM waitlist; DROP TABLE waitlist; ALTER TABLE waitlist_new RENAME TO waitlist;"
-            )
     connection.execute("""CREATE TABLE IF NOT EXISTS calls (
         id TEXT PRIMARY KEY, created_at INTEGER, status TEXT, summary TEXT,
         question TEXT, agent_name TEXT, source TEXT, context TEXT,
@@ -238,20 +272,15 @@ def _open_database():
         transcript TEXT, error TEXT, duration TEXT,
         owner_email TEXT DEFAULT '')""")
     connection.execute(
-        "CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, created_at INTEGER, name TEXT DEFAULT '', id TEXT DEFAULT '')"
+        "CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, created_at INTEGER, name TEXT DEFAULT '', id TEXT DEFAULT '', phone_number TEXT DEFAULT '', phone_verified_at INTEGER)"
     )
     # Signup name + stable user id columns for older databases.
     # id is uuid5(email): stable per account, same before/after signup,
     # so api_keys.user_id always ties to the same user row.
-    if IS_POSTGRES:
-        connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT DEFAULT ''")
-        connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS id TEXT DEFAULT ''")
-    else:
-        user_columns = [row[1] for row in connection.execute("PRAGMA table_info(users)")]
-        if "name" not in user_columns:
-            connection.execute("ALTER TABLE users ADD COLUMN name TEXT DEFAULT ''")
-        if "id" not in user_columns:
-            connection.execute("ALTER TABLE users ADD COLUMN id TEXT DEFAULT ''")
+    connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT DEFAULT ''")
+    connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS id TEXT DEFAULT ''")
+    connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_number TEXT DEFAULT ''")
+    connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified_at INTEGER")
     for (user_email,) in connection.execute(
         "SELECT email FROM users WHERE id IS NULL OR id=''"
     ).fetchall():
@@ -262,6 +291,8 @@ def _open_database():
     connection.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_id ON users(id)"
     )
+    # Verified phone lives in users columns now, not kv JSON.
+    _migrate_verified_phones(connection)
     # Personal agent/API keys: separate persistent table, hash only.
     # revoked_at set = deleted from the user's end: the row stays for
     # audit/status, but auth only accepts rows with revoked_at empty.
@@ -276,7 +307,7 @@ def _open_database():
     # Older tables may lack UNIQUE(key_hash) (CREATE TABLE IF NOT
     # EXISTS never adds it later), which let legacy migration insert
     # duplicates. Collapse existing duplicates first, then enforce
-    # one row per owner + hash with a unique index (SQLite + Neon).
+    # one row per owner + hash with a unique index on Neon.
     _dedupe_api_keys(connection)
     connection.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_owner_hash "
@@ -288,12 +319,7 @@ def _open_database():
     # so the original owner keeps their history; with no admin
     # configured they stay ownerless and hidden from normal users
     # (super-admin console still shows every row).
-    if IS_POSTGRES:
-        connection.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS owner_email TEXT DEFAULT ''")
-    else:
-        call_columns = [row[1] for row in connection.execute("PRAGMA table_info(calls)")]
-        if "owner_email" not in call_columns:
-            connection.execute("ALTER TABLE calls ADD COLUMN owner_email TEXT DEFAULT ''")
+    connection.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS owner_email TEXT DEFAULT ''")
     if config.ADMIN_EMAILS:
         connection.execute(
             "UPDATE calls SET owner_email=? WHERE owner_email IS NULL OR owner_email=''",
@@ -313,44 +339,30 @@ def _open_database():
         "CREATE TABLE IF NOT EXISTS pending_questions (call_id TEXT PRIMARY KEY, id TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)"
     )
     # Legacy event column from the removed event/conditions design.
-    if IS_POSTGRES:
-        connection.execute("ALTER TABLE calls DROP COLUMN IF EXISTS event")
-    else:
-        call_columns = [row[1] for row in connection.execute("PRAGMA table_info(calls)")]
-        if "event" in call_columns:
-            connection.execute("ALTER TABLE calls DROP COLUMN event")
+    connection.execute("ALTER TABLE calls DROP COLUMN IF EXISTS event")
     connection.commit()
     return connection
 
 
 def _table_names(connection):
-    """All user table names, either database."""
-    if IS_POSTGRES:
-        return [
-            row[0]
-            for row in connection.execute(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name"
-            )
-        ]
+    """All user table names in Neon Postgres."""
     return [
         row[0]
         for row in connection.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            "SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name"
         )
     ]
 
 
 def _column_names(connection, table_name):
-    """Column names of one table, in order, either database."""
-    if IS_POSTGRES:
-        return [
-            row[0]
-            for row in connection.execute(
-                "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=? ORDER BY ordinal_position",
-                (table_name,),
-            )
-        ]
-    return [row[1] for row in connection.execute(f'PRAGMA table_info("{table_name}")')]
+    """Column names of one table, in order (Neon Postgres)."""
+    return [
+        row[0]
+        for row in connection.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=? ORDER BY ordinal_position",
+            (table_name,),
+        )
+    ]
 
 
 def _read_key_value(connection, key, default_value):
@@ -579,10 +591,12 @@ def answer_pending_question(answer, call_id="", owner_email=None):
 
 
 def get_user(email):
-    """Return {"id", "email", "hash", "name"} for an account, or None."""
+    """Return account dict incl. verified phone columns, or None."""
     connection = _open_database()
     row = connection.execute(
-        "SELECT email,password_hash,name,id FROM users WHERE email=?", (email,)
+        "SELECT email,password_hash,name,id,phone_number,phone_verified_at "
+        "FROM users WHERE lower(email)=?",
+        (str(email).strip().lower(),),
     ).fetchone()
     connection.close()
     if not row:
@@ -592,7 +606,32 @@ def get_user(email):
         "email": row[0],
         "hash": row[1],
         "name": row[2] or "",
+        "phone_number": row[4] or "",
+        "phone_verified_at": row[5],
     }
+
+
+def save_verified_phone(email, name, phone_number):
+    """Save verified name+phone in users columns. False if no account.
+
+    This is the only phone write path: no kv phone rows are created,
+    and any legacy kv row for this user is removed in the same write.
+    """
+    owner = str(email).strip().lower()
+    connection = _open_database()
+    cursor = connection.execute(
+        "UPDATE users SET name=?, phone_number=?, phone_verified_at=? "
+        "WHERE lower(email)=?",
+        (name, phone_number, int(time.time()), owner),
+    )
+    if cursor.rowcount:
+        connection.execute(
+            "DELETE FROM kv WHERE k=?", ("verified-phone:" + owner,)
+        )
+    connection.commit()
+    saved = cursor.rowcount > 0
+    connection.close()
+    return saved
 
 
 def add_user(email, password_hash, name=""):
@@ -756,6 +795,20 @@ def table_rows(table_name, limit=500):
     if table_name == "users":
         for row in rows:
             row["password_hash"] = "(hidden)"
+            phone = str(row.get("phone_number") or "")
+            row["phone_number"] = ("***" + phone[-4:]) if phone else ""
+    if table_name == "kv":
+        for row in rows:
+            # Orphan legacy phone rows (account not created yet) must
+            # not show the full number in the console either.
+            if str(row.get("k", "")).startswith("verified-phone:"):
+                try:
+                    saved = json.loads(row.get("v") or "{}")
+                    phone = str(saved.get("owner_phone_number", ""))
+                    saved["owner_phone_number"] = ("***" + phone[-4:]) if phone else ""
+                    row["v"] = json.dumps(saved)
+                except Exception:
+                    row["v"] = "[hidden]"
     if table_name == "api_keys":
         for row in rows:
             row["key_hash"] = "(hidden)"
@@ -766,8 +819,8 @@ def get(key, default_value):
     """Read a single saved value by name from the kv table.
 
     Used by feature logic for owner settings.
-    Example: store.get("settings", {}) returns the saved settings
-    dict, or {} if none were saved yet. The short name is kept because
+    Example: store.get("verification_calls_used", 0) returns the
+    saved counter, or 0 if none was saved yet. The short name is kept because
     callers already use it; think of it as "get_setting_value".
     """
     connection = _open_database()
@@ -779,7 +832,7 @@ def get(key, default_value):
 def set(key, value):
     """Save a single value by name into the kv table, as JSON.
 
-    Example: store.set("settings", {...}) saves owner settings. The short
+    Example: store.set("verification_calls_used", 3) saves the counter. The short
     name is kept because callers already use it; think of it as
     "set_setting_value".
     """
