@@ -18,6 +18,12 @@ from calls import verification as v
 c = TestClient(app.app)
 
 
+def _restart_migrations():
+    """Simulate backend restart: migrations run once at startup."""
+    db._migrations_done = False
+    db.init_database()
+
+
 def _verified_user(email):
     """Signed-in + phone-verified user (mocked verification, no call)."""
     c.post("/api/signup", json={"name": "Key User", "email": email, "password": "secret123"})
@@ -132,7 +138,7 @@ def test_legacy_kv_key_migrates_and_revoke_sticks():
     legacy_key = "gh_legacy-test-key-value"
     digest = hashlib.sha256(legacy_key.encode()).hexdigest()
     db.set("agent-key:" + digest, email)
-    db.tables()  # any DB open migrates kv -> api_keys and removes kv row
+    _restart_migrations()  # startup migration: kv -> api_keys, kv row removed
     assert db.get("agent-key:" + digest, "") == ""
     assert v.identity(legacy_key) == email
     listed = c.get("/api/api-keys", headers=auth).json()["keys"]
@@ -140,7 +146,7 @@ def test_legacy_kv_key_migrates_and_revoke_sticks():
     assert legacy and legacy[0]["status"] == "active"
     assert c.delete("/api/api-keys/" + legacy[0]["id"], headers=auth).status_code == 200
     # Revoked legacy key cannot come back from stale kv storage.
-    db.tables()
+    _restart_migrations()
     assert c.get("/api/calls",
                  headers={"Authorization": "Bearer " + legacy_key}).status_code == 401
 
@@ -161,7 +167,7 @@ def test_legacy_migration_repeated_open_stays_one_row():
         "SELECT k,v FROM kv WHERE k LIKE 'agent-key:%%'")
     db.set("agent-key:" + digest, email)
     for _ in range(3):
-        db.tables()  # every DB open runs the migration
+        _restart_migrations()  # each restart re-runs migration idempotently
     conn = db._open_database()
     count = conn.execute(
         "SELECT COUNT(*) FROM api_keys WHERE key_hash=?", (digest,)
@@ -175,7 +181,7 @@ def test_legacy_migration_repeated_open_stays_one_row():
     assert c.delete("/api/api-keys/" + legacy[0]["id"], headers=auth).status_code == 200
     db.set("agent-key:" + digest, email)
     for _ in range(3):
-        db.tables()
+        _restart_migrations()
     listed = [k for k in c.get("/api/api-keys", headers=auth).json()["keys"]
               if k["label"] == "Legacy agent key"]
     assert len(listed) == 1 and listed[0]["status"] == "revoked"
@@ -223,7 +229,7 @@ def test_existing_duplicate_rows_deduped_revoked_stays_revoked():
     conn.commit()
     conn.close()
     for _ in range(3):
-        db.tables()  # dedupe + unique index on open, idempotent
+        _restart_migrations()  # dedupe + unique index at startup, idempotent
     conn = db._open_database()
     kept = conn.execute(
         "SELECT id, created_at, last_used_at, revoked_at FROM api_keys "

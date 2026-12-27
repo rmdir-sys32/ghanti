@@ -1,7 +1,7 @@
 """Verified phone in users columns, not kv JSON.
 
 Legacy kv verified-phone:<email> rows backfill into
-users.phone_number + phone_verified_at on DB open and are deleted.
+users.phone_number + phone_verified_at at startup migration and are deleted.
 No new kv phone writes, no kv fallback read: profile/settings/call
 destination all read the columns. Console masks the number.
 """
@@ -18,6 +18,12 @@ from auth.logic import make_jwt
 from calls import logic, verification as v
 
 PHONE = "+919876543210"
+
+
+def _restart_migrations():
+    """Simulate backend restart: migrations run once at startup."""
+    db._migrations_done = False
+    db.init_database()
 
 
 @pytest.fixture
@@ -44,7 +50,7 @@ def test_backfill_kv_to_columns_then_delete_idempotent(isolated):
     db.add_user("legacy@example.com", "hash", "")
     db.set("verified-phone:legacy@example.com",
            {"owner_name": "Legacy User", "owner_phone_number": PHONE})
-    # Any DB open migrates: columns filled, kv row gone.
+    _restart_migrations()  # startup migration fills columns, deletes kv
     user = db.get_user("legacy@example.com")
     assert user["phone_number"] == PHONE
     assert user["phone_verified_at"]
@@ -72,8 +78,9 @@ def test_orphan_kv_row_kept_unread_until_account_exists(isolated):
     # Console masks even the orphan legacy row.
     rows = db.table_rows("kv")
     assert PHONE not in str(rows) and "***3210" in str(rows)
-    # After signup, next open backfills + deletes.
+    # After signup, next startup backfills + deletes.
     db.add_user("ghost@example.com", "hash", "Ghost")
+    _restart_migrations()
     assert db.get_user("ghost@example.com")["phone_number"] == PHONE
     assert _kv_phone_rows() == []
 

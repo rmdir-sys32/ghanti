@@ -6,7 +6,7 @@ button{width:100%;background:#dd0426;color:#fff;border:0;padding:14px;border-rad
 button{background:#dd0426!important;color:#fff!important;border-radius:999px!important;padding:12px 22px!important;border:0!important;font-weight:600}
 input,select{border-radius:12px!important;padding:12px 14px!important}
 .card{text-align:center;border-radius:20px!important;border:1px solid #f0f0f0!important;box-shadow:0 4px 24px rgba(0,0,0,.04)}
-h1{font-size:40px;letter-spacing:-.03em}</style><style>button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.97)}
+h1{font-size:40px;letter-spacing:-.03em}</style><style>button[disabled]{opacity:.65;cursor:wait}.spinner{width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:8px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:ghanti-spin .7s linear infinite}@keyframes ghanti-spin{to{transform:rotate(360deg)}}button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.97)}
 input:focus{outline:2px solid #dd0426;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}</style><style>body .card{box-sizing:border-box;display:grid;gap:14px;padding:clamp(20px,5vw,32px)}.card input,.card p{margin:0}.card>div:first-child{margin-bottom:6px!important}#msg:empty{display:none}</style></head>
 <body><div class="card"><div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:24px"><img src="logo.svg" width="56"><h1 style="margin:0">Ghanti</h1></div>
@@ -15,10 +15,13 @@ input:focus{outline:2px solid #dd0426;outline-offset:2px}
 <p id="toggle">New here? <a href="#" onclick="toggleMode();return false">Create account</a></p></div>
 <script>
 const API=""; // relative: same origin for everyone, never localhost
-let mode="login";
+let mode="login",busy=false;
 async function post(path){
+ if(busy)return;busy=true;
  const btn=document.getElementById('mainBtn'),label=btn.textContent;
- btn.disabled=true;btn.textContent="Please wait...";msg.textContent="";
+ btn.disabled=true;btn.setAttribute('aria-busy','true');
+ btn.innerHTML='<span class="spinner" aria-hidden="true"></span>'+(mode==="signup"?"Creating account...":"Logging in...");
+ document.getElementById('toggle').style.pointerEvents='none';msg.textContent="";
  try{
   const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),30000);
   const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},signal:ctrl.signal,body:JSON.stringify({name:document.getElementById('name').value,email:email.value,password:password.value})});
@@ -29,8 +32,8 @@ async function post(path){
  }catch(e){
   msg.textContent=e.name==="AbortError"?"Server is taking too long. Please try again.":"Could not reach the server. Check your connection and try again.";
  }
- btn.disabled=false;btn.textContent=label;
+ busy=false;btn.disabled=false;btn.removeAttribute('aria-busy');btn.textContent=label;document.getElementById('toggle').style.pointerEvents='';
 }
-function toggleMode(){mode=mode==="login"?"signup":"login";document.getElementById('name').hidden=mode==="login";mainBtn.textContent=mode==="login"?"Login":"Create account";toggle.innerHTML=mode==="login"?'New here? <a href="#" onclick="toggleMode();return false">Create account</a>':'Already have account? <a href="#" onclick="toggleMode();return false">Login</a>'}
+function toggleMode(){if(busy)return;mode=mode==="login"?"signup":"login";document.getElementById('name').hidden=mode==="login";mainBtn.textContent=mode==="login"?"Login":"Create account";toggle.innerHTML=mode==="login"?'New here? <a href="#" onclick="toggleMode();return false">Create account</a>':'Already have account? <a href="#" onclick="toggleMode();return false">Login</a>'}
 function submit(){post(mode==="login"?"/api/login":"/api/signup")}
 </script></body></html>

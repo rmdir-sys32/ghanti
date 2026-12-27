@@ -345,14 +345,15 @@ def test_call_log_isolated_per_user():
     html = c.get("/ui/dashboard.html").text; js = c.get("/ui/dashboard.js").text
     assert 'id="signedInAs"' in html and "Signed in as " in html and "Signed in as " in js
     assert "method:'DELETE',headers:{Authorization" in js  # delete sends token
-    # Legacy ownerless row: backfilled to first configured admin on
-    # next DB open, hidden from normal users, admin console sees all.
+    # Legacy ownerless row: backfilled to first configured admin at
+    # startup migration, hidden from normal users, console sees all.
     import time as _time
     legacy = {"id":"legacy-isolation-1","created_at":int(_time.time()),"status":"completed",
               "summary":"legacy","question":"","agent_name":"coding agent","source":"mcp",
               "context":"","phone_number":"","attempt_id":"","user_response":"yes",
               "transcript":[],"error":"","duration":""}
     db.save_call(legacy)
+    db._migrations_done = False; db.init_database()  # simulate restart
     assert "legacy-isolation-1" not in [x["id"] for x in c.get("/api/calls", headers=alice).json()]
     admin = {"Authorization":"Bearer "+make_jwt("admin@test.com")}
     admin_ids = [x["id"] for x in c.get("/api/calls", headers=admin).json()]
@@ -369,14 +370,14 @@ def test_login_signup_relative_api_no_localhost_and_cors():
     """Other people must be able to login: no localhost API base.
 
     Login page posts to relative /api/login|signup (same origin),
-    shows Please wait..., and a failed fetch shows a clear error
+    shows Logging in... loader, and a failed fetch shows a clear error
     instead of hanging pending. CORS allows the public waitlist
     origin; signup+login work with a non-localhost Origin header.
     """
     html = c.get("/ui/login.html").text
     assert 'const API=""' in html
     assert "http://localhost" not in html and "127.0.0.1" not in html
-    assert "Please wait..." in html and "Could not reach the server" in html
+    assert "Logging in..." in html and "Creating account..." in html and "Could not reach the server" in html
     assert "AbortController" in html  # timeout, never pending forever
     for page in ("dashboard.html", "dashboard.js", "index.html", "landing.html"):
         assert "http://localhost" not in c.get("/ui/" + page).text

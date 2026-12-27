@@ -249,3 +249,58 @@ def test_verification_401_auth_detail(account, monkeypatch):
     assert health["sarvam_key_is_voice_agents"] is False
     monkeypatch.setattr(v.config, "SARVAM_API_KEY", "sk_samvaad_mock")
     assert c.get("/health").json()["sarvam_key_is_voice_agents"] is True
+
+def test_duplicate_verify_idempotent_and_master_hash_code(account, monkeypatch):
+    # Reported live case: verify 200, duplicate submit 400 overwrote
+    # success. Duplicate with same number must stay success.
+    c, records = account
+    assert start(c).status_code == 200
+    code = v.pending["alice"]["code"]
+    body = {"code": code, "owner_name": "Alice", "owner_phone_number": phone}
+    r = c.post("/api/settings/verify", json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["verified"] is True
+    assert r.json()["owner_phone_masked"] == "***3210"
+    settings = c.get("/api/settings").json()
+    assert settings["owner_phone_set"] is True
+    assert settings["owner_phone_masked"] == "***3210"
+    assert v.profile("alice")["owner_phone_number"] == phone
+    # Exact duplicate click: still 200, already-verified message.
+    r = c.post("/api/settings/verify", json=body)
+    assert r.status_code == 200, r.text
+    assert "already verified" in r.json()["message"]
+    # Wrong number is not idempotent success.
+    r = c.post("/api/settings/verify",
+               json={**body, "owner_phone_number": "+919000000009"})
+    assert r.status_code == 400
+    # Master code containing '#' and longer than 6 chars (the old
+    # maxlength=6 field truncated it): verifies, duplicate too.
+    test_code = "#master-code-123"
+    salt = b"test-salt-123456"
+    digest = hashlib.pbkdf2_hmac("sha256", test_code.encode(), salt, 1000)
+    monkeypatch.setattr(v.config, "MASTER_VERIFICATION_HASH",
+        "pbkdf2_sha256$1000$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(digest).decode())
+    mbody = {"code": test_code, "owner_name": "Alice",
+             "owner_phone_number": "+919000000002"}
+    r = c.post("/api/settings/verify", json=mbody)
+    assert r.status_code == 200, r.text
+    assert v.profile("alice")["owner_phone_number"] == "+919000000002"
+    assert c.post("/api/settings/verify", json=mbody).status_code == 200
+    settings = c.get("/api/settings").json()
+    assert settings["owner_phone_set"] is True
+    assert settings["owner_phone_masked"] == "***0002"
+
+def test_dashboard_verify_ui_guard():
+    # Static flow proof: code field must not truncate master codes,
+    # submit must guard duplicates and clear/open on success.
+    import pathlib
+    ui = pathlib.Path(__file__).resolve().parents[2] / "ghanti-ui"
+    html = (ui / "dashboard.html").read_text(encoding="utf-8")
+    js = (ui / "dashboard.js").read_text(encoding="utf-8")
+    assert 'maxlength="6"' not in html
+    assert 'id="verifyBtn"' in html and 'id="callCodeBtn"' in html
+    for text in (html, js):
+        assert "verifyBusy" in text
+        assert "Verifying..." in text
+        assert "result.verified" in text
+        assert "location.hash" in text and "'calls'" in text

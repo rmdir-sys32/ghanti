@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ghanti Dashboard</title><link rel="stylesheet" href="dashboard.css?v=20261226-2228"><link rel="stylesheet" href="vendor/driver/driver.css"><link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css"><style>
+<title>Ghanti Dashboard</title><link rel="stylesheet" href="dashboard.css?v=loaders-20261227-2210"><link rel="stylesheet" href="vendor/driver/driver.css"><link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css"><style>
 nav .ph{font-size:19px;line-height:1;flex:none}
 .tour-btn{display:flex;align-items:center;gap:11px;min-height:44px;padding:11px 14px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;font-weight:550;text-align:left;cursor:pointer}
 .tour-btn:hover,.tour-btn:focus-visible{background:#eeeef0;color:#161619}
@@ -13,6 +13,9 @@ body:not(.setup-required) #setupHint{display:none}
 #api-keys thead th{border-top:0;color:#6b6b72;font-size:13px;font-weight:600}
 #api-keys code{font-size:13px;white-space:nowrap}
 #newApiKey{word-break:break-all}
+button[disabled]{opacity:.65;cursor:wait}
+.spinner{width:14px;height:14px;flex:none;display:inline-block;vertical-align:-2px;margin-right:8px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:ghanti-spin .7s linear infinite}
+@keyframes ghanti-spin{to{transform:rotate(360deg)}}
 </style></head><body class="setup-required">
 <div class="wrap"><aside>
 <div class="brand"><strong><img src="logo.svg" alt="" width="36" height="36">Ghanti</strong><button class="menu" aria-label="Toggle navigation" aria-controls="navigation" ><i class="ph ph-sidebar-simple"></i></button></div>
@@ -43,7 +46,7 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><p>Set GHANTI_PERSONAL_KEY to
 </div>
 <section class="card" id="settings" hidden><h2>Owner</h2><p id="signedInAs" class="muted"></p><p id="setupHint">Enter your name and verify your phone number to open your dashboard. Already have a verification code? Enter it below and press Verify number — no call needed.</p>
 <label>Name<input id="name" placeholder="Name"></label><label>Phone number<input id="phone" placeholder="+91XXXXXXXXXX"></label>
-<div class="actions"><button onclick="requestVerificationCall()">Call me with a code</button></div><label>Verification code<input id="otp" autocomplete="one-time-code" maxlength="6"></label><div class="actions"><button onclick="verifyAction('settings/verify',{code:document.getElementById('otp').value,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})">Verify number</button><button class="secondary" type="button" onclick="location.hash='api-keys'">API keys</button></div><p id="verificationResult" role="status"></p><p id="ownerStatus" class="muted"></p></section>
+<div class="actions"><button id="callCodeBtn" type="button" onclick="requestVerificationCall()">Call me with a code</button></div><label>Verification code<input id="otp" autocomplete="one-time-code" maxlength="64"></label><div class="actions"><button id="verifyBtn" type="button" onclick="verifyAction('settings/verify',{code:document.getElementById('otp').value,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})">Verify number</button><button class="secondary" type="button" onclick="location.hash='api-keys'">API keys</button></div><p id="verificationResult" role="status"></p><p id="ownerStatus" class="muted"></p></section>
 <section class="card" id="api-keys" hidden><h2>API keys</h2>
 <p class="muted">Keys for your coding agent and webhooks. The full key is shown once when generated; only its hash is stored. Deleting a key stops it on the next request.</p>
 <div class="actions"><button type="button" id="generateApiKey">Generate agent key</button></div>
@@ -56,13 +59,52 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><p>Set GHANTI_PERSONAL_KEY to
 <div class="actions"><button id="callBtn" onclick="testCall()">Call me</button><button id="sampleBtn" class="secondary" onclick="hardcoded()">Use sample transcript</button></div><p id="limit" class="muted"></p><p id="envBadge" class="muted"></p><h3>Text test (no call)</h3><label>Conversation, one line each: You: ... / Assistant: ...<textarea id="simText" rows="4" style="width:100%">You: What is written in app.py?
 You: Yes deploy it</textarea></label><label>Coding agent answer (optional, blank = wait for real coding agent)<input id="simAnswer" placeholder="app.py has the FastAPI routes"></label><div class="actions"><button id="simBtn" class="secondary" onclick="simulate()">Run text test</button></div><pre id="simOut" class="muted" style="white-space:pre-wrap"></pre></section>
 <p id="feedback" role="status"></p>
-</main></div><script src="vendor/driver/driver.js.iife.js"></script><script src="dashboard.js?v=api-keys-fix-20261227-2103"></script><script>
+</main></div><script src="vendor/driver/driver.js.iife.js"></script><script src="dashboard.js?v=loaders-20261227-2210"></script><script>
 // If a code is already entered, Verify it instead of requesting a
 // call, so code-only verification never hits call limits.
 window.requestVerificationCall = () => {
  const code = document.getElementById('otp').value.trim()
  if (code) return verifyAction('settings/verify',{code,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})
  return saveOwner()
+}
+// Verification submit guard: one request at a time, buttons disabled
+// while pending, success clears the code and opens the dashboard.
+// Inline so it works even before dashboard.txt is renamed over
+// dashboard.js; dashboard.js carries the same logic as source.
+window.setBusy = (btn, pendingText) => {
+ if (!btn || btn.disabled) return null
+ const original = btn.innerHTML
+ btn.disabled = true; btn.setAttribute('aria-busy','true')
+ btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + pendingText
+ return () => { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = original }
+}
+let verifyBusy = false
+window.verifyAction = async (path, data) => {
+ if (verifyBusy) return
+ verifyBusy = true
+ const out = document.getElementById('verificationResult')
+ const pending = path === 'settings/verify' ? 'Verifying...' : path === 'settings' ? 'Saving...' : 'Calling...'
+ const restores = ['verifyBtn','callCodeBtn'].map(id => window.setBusy(document.getElementById(id), pending)).filter(Boolean)
+ out.textContent = pending
+ try {
+  const result = await api(path, data)
+  out.textContent = result.message || result.key || 'Done.'
+  if (path === 'settings/verify' && result.verified) {
+   document.getElementById('otp').value = ''
+   const status = document.getElementById('ownerStatus')
+   if (status && result.owner_phone_masked) status.textContent = 'Saved ' + result.owner_phone_masked
+  }
+  await load()
+  if (path === 'settings/verify' && result.verified) {
+   out.textContent = result.message
+   location.hash = 'calls'
+  }
+ } catch (e) {
+  out.textContent = e.message
+ } finally {
+  verifyBusy = false
+  restores.forEach(restore => restore())
+ }
 }
 // Tour for everyone: sidebar Tour button and ?tour=1 always replay it.
 // Auto-show once: setup tour if unverified, main tour handled by dashboard.js if verified.
@@ -138,11 +180,14 @@ window.loadApiKeys = async () => {
     del.className = 'secondary'; del.type = 'button'; del.textContent = 'Delete'
     del.onclick = async () => {
      if (!confirm('Delete this API key? It will stop working immediately.')) return
-     del.disabled = true
-     const res = await fetch('/api/api-keys/' + encodeURIComponent(k.id),
-      {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.ghanti_token}})
-     document.getElementById('apiKeysResult').textContent =
-      res.ok ? 'Key deleted. It no longer works.' : 'Delete failed.'
+     const restore = window.setBusy(del, 'Deleting...'); if (!restore) return
+     try {
+      const res = await fetch('/api/api-keys/' + encodeURIComponent(k.id),
+       {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.ghanti_token}})
+      document.getElementById('apiKeysResult').textContent =
+       res.ok ? 'Key deleted. It no longer works.' : 'Delete failed.'
+     } catch { document.getElementById('apiKeysResult').textContent = 'Delete failed.' }
+     finally { restore() }
      window.loadApiKeys()
     }
     tr.children[5].append(del)
@@ -153,8 +198,9 @@ window.loadApiKeys = async () => {
   document.getElementById('apiKeysResult').textContent = e.message
  }
 }
-document.getElementById('generateApiKey')?.addEventListener('click', async () => {
+document.getElementById('generateApiKey')?.addEventListener('click', async (event) => {
  const out = document.getElementById('newApiKey')
+ const restore = window.setBusy(event.currentTarget, 'Generating...'); if (!restore) return
  try {
   const r = await fetch('/api/api-keys', {method:'POST',
    headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.ghanti_token},
@@ -169,12 +215,14 @@ document.getElementById('generateApiKey')?.addEventListener('click', async () =>
   const copy = document.createElement('button')
   copy.className = 'secondary'; copy.type = 'button'; copy.textContent = 'Copy'
   copy.onclick = async () => {
+   const restoreCopy = window.setBusy(copy, 'Copying...'); if (!restoreCopy) return
    try { await navigator.clipboard.writeText(d.key); copy.textContent = 'Copied' }
    catch { copy.textContent = 'Select text to copy' }
+   setTimeout(restoreCopy, 1800)
   }
   out.append(label, code, ' ', copy)
   window.loadApiKeys()
- } catch (e) { out.textContent = e.message }
+ } catch (e) { out.textContent = e.message } finally { restore() }
 })
 // Show the API keys section on its hash even with older dashboard.js.
 window.showApiKeysIfRouted = () => {
@@ -205,7 +253,10 @@ document.querySelector('nav a[href="#api-keys"]')?.addEventListener('click', () 
  setTimeout(retry, 0)
 })
 setTimeout(window.showApiKeysIfRouted, 0)
-document.getElementById('tourBtn')?.addEventListener('click', () => window.startGhantiTour(true))
+document.getElementById('tourBtn')?.addEventListener('click', async (event) => {
+ const restore = window.setBusy(event.currentTarget, 'Loading...'); if (!restore) return
+ try { await window.startGhantiTour(true) } finally { restore() }
+})
 if (new URLSearchParams(location.search).get('tour') === '1') window.startGhantiTour(true)
 else window.startGhantiTour(false)
 </script>

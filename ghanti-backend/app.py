@@ -22,6 +22,7 @@ flow is tested but no real phone call is made and no credits are spent.
 from contextlib import asynccontextmanager
 
 import config
+import db
 import remote_mcp
 from admin import routes as admin_routes
 from auth import routes as auth_routes
@@ -34,7 +35,8 @@ from fastapi.staticfiles import StaticFiles
 
 @asynccontextmanager
 async def lifespan(app):
-    """Run the remote MCP session manager for the app's lifetime."""
+    """Migrate once at startup, then run the MCP session manager."""
+    db.init_database()
     async with remote_mcp.mcp.session_manager.run():
         yield
 

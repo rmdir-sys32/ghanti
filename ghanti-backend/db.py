@@ -37,6 +37,7 @@ Table and column names are the saved-data format: do not rename them.
 
 import hashlib
 import json
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -58,7 +59,7 @@ class _PostgresConnection:
     def __init__(self, url):
         import psycopg
 
-        self._conn = psycopg.connect(url, connect_timeout=15)
+        self._conn = psycopg.connect(url, connect_timeout=15, autocommit=True)
 
     @staticmethod
     def _translate(sql):
@@ -254,13 +255,18 @@ def _migrate_verified_phones(connection):
         connection.execute("DELETE FROM kv WHERE k=?", (kv_key,))
 
 
-def _open_database():
-    """Open the database and make sure every table exists.
+# Migrations run ONCE per process, not on every request. ALTER TABLE
+# on every DB open queued behind idle-in-transaction sessions when
+# local + live hit the same Neon branch at once (queries piled up
+# waiting on the users table lock). A Postgres advisory lock also
+# serialises local vs VM processes migrating at the same moment.
+_migrations_done = False
+_migrations_lock = threading.Lock()
+_MIGRATION_LOCK_KEY = 727272  # arbitrary fixed key, Ghanti only
 
-    Runs on every store call: simple and safe at this scale, and it
-    means a fresh deploy needs no separate setup step.
-    """
-    connection = _PostgresConnection(DATABASE_URL)
+
+def _run_migrations(connection):
+    """Create/upgrade every table. Caller holds locks + transaction."""
     connection.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
     connection.execute(
         "CREATE TABLE IF NOT EXISTS waitlist (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL)"
@@ -340,8 +346,45 @@ def _open_database():
     )
     # Legacy event column from the removed event/conditions design.
     connection.execute("ALTER TABLE calls DROP COLUMN IF EXISTS event")
-    connection.commit()
-    return connection
+
+
+def init_database():
+    """Run migrations once at startup (advisory-locked, one txn).
+
+    Safe to call again: after the first success in this process it
+    is a no-op. On failure the transaction rolls back clean and the
+    next call retries. Other processes (local + VM) wait on the
+    advisory lock instead of colliding on ALTER TABLE.
+    """
+    global _migrations_done
+    if _migrations_done:
+        return
+    with _migrations_lock:
+        if _migrations_done:
+            return
+        connection = _PostgresConnection(DATABASE_URL)
+        try:
+            connection.execute("BEGIN")
+            connection.execute(
+                "SELECT pg_advisory_xact_lock(?)", (_MIGRATION_LOCK_KEY,)
+            )
+            _run_migrations(connection)
+            connection.execute("COMMIT")
+        except Exception:
+            try:
+                connection.execute("ROLLBACK")
+            except Exception:
+                pass
+            raise
+        finally:
+            connection.close()
+        _migrations_done = True
+
+
+def _open_database():
+    """Open a plain connection. No DDL here: migrations ran once."""
+    init_database()
+    return _PostgresConnection(DATABASE_URL)
 
 
 def _table_names(connection):

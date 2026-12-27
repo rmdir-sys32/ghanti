@@ -213,3 +213,9 @@ summary{padding:12px}summary span:last-child{font-size:0}summary span:last-child
 #callsList td.empty{height:180px;vertical-align:middle}
 #callsList .delete{min-height:34px;padding:6px 12px;white-space:nowrap}
 #connect[hidden]{display:none!important}
+
+/* Loader: async buttons disabled until response */
+button[disabled]{opacity:.65;cursor:wait}
+.spinner{width:14px;height:14px;flex:none;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:ghanti-spin .7s linear infinite}
+@keyframes ghanti-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2s}}

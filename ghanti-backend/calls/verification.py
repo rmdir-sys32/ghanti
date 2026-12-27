@@ -109,6 +109,21 @@ def _save_verified(owner, name, phone):
         raise HTTPException(400, "Account not found. Sign up again, then verify.")
 
 
+def _verified_response(phone, already=False):
+    """Success payload the dashboard can show without a second guess.
+
+    Carries the masked saved number so the UI can prove the save
+    landed even if the following settings refresh is slow.
+    """
+    return {
+        "message": ("Phone already verified and saved." if already
+                    else "Phone verified and saved."),
+        "verified": True,
+        "owner_phone_set": True,
+        "owner_phone_masked": "***" + phone[-4:],
+    }
+
+
 def signup_name(owner):
     """Name saved at signup for this account, or empty."""
     user = db.get_user(owner) if owner else None
@@ -194,7 +209,10 @@ async def confirm(owner, code, name="", phone=""):
     challenge's pair), saves the verified destination, and never
     touches Sarvam or the demo-call counter.
     """
-    code = (code or "").strip()
+    # Spoken codes are often typed with spaces; master code may
+    # contain '#'. Normalise whitespace only, never other characters.
+    code = re.sub(r"\s+", "", code or "")
+    phone = (phone or "").strip()
     async with lock:
         c = pending.get(owner)
         if c and time.monotonic() >= c["expires"]:
@@ -211,7 +229,17 @@ async def confirm(owner, code, name="", phone=""):
             _save_verified(owner, clean_name, clean_phone)
             pending.pop(owner, None)
             failed_confirms.pop(owner, None)
-            return {"message":"Phone verified and saved."}
+            return _verified_response(clean_phone)
+        # Duplicate click / retry after success: the pending code is
+        # already consumed, so without this the second submit 400s
+        # with "Request a new verification call" and overwrites the
+        # success message, looking exactly like verification failed.
+        # Idempotent only when the submitted number is the saved one.
+        saved = profile(owner)
+        if saved and phone and phone == saved["owner_phone_number"]:
+            pending.pop(owner, None)
+            failed_confirms.pop(owner, None)
+            return _verified_response(phone, already=True)
         if _confirm_rate_limited(owner):
             raise HTTPException(429, "Too many incorrect codes. Try again later.")
         if not c:
@@ -228,4 +256,4 @@ async def confirm(owner, code, name="", phone=""):
         _save_verified(owner, c["name"], c["phone"])
         pending.pop(owner)
         failed_confirms.pop(owner, None)
-    return {"message":"Phone verified and saved."}
+        return _verified_response(c["phone"])
