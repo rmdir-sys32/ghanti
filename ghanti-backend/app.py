@@ -140,20 +140,41 @@ def favicon():
 # Remote MCP for coding agents: https://ghanti.pi4labs.xyz/mcp
 app.mount("/mcp", remote_mcp.mcp.streamable_http_app())
 
-# Dashboard / demo pages (plain HTML files from the ghanti-ui folder).
-app.mount("/ui", StaticFiles(directory=config.UI, html=True), name="ui")
-
-
-@app.get("/demo")
-def demo_page():
-    """Serve the demo dashboard page."""
-    return FileResponse(config.UI / "index.html")
-
+# Social crawlers read the initial HTML without running dashboard scripts.
+from html import escape
+from fastapi.responses import HTMLResponse
 
 @app.get("/")
-def landing_page():
-    """Serve the public landing page, if it exists in the UI folder."""
-    landing_page_path = config.UI / "landing.html"
-    return (
-        FileResponse(landing_page_path) if landing_page_path.exists() else {"ok": True}
-    )
+@app.get("/demo")
+@app.get("/ui/")
+@app.get("/ui/index.html")
+@app.get("/ui/landing.html")
+@app.get("/ui/login.html")
+@app.get("/ui/dashboard.html")
+@app.get("/ui/demo.html")
+def shared_page(request: Request):
+    path = request.url.path
+    filename = {"/": "landing.html", "/demo": "index.html", "/ui/": "index.html"}.get(
+        path, path.rsplit("/", 1)[-1])
+    base = config.PUBLIC_BASE_URL.rstrip("/")
+    title = "Ghanti | Your agent calls. You answer."
+    description = "Get a phone call when your coding agent needs a decision. Ask questions and send your reply by voice."
+    image = base + "/ui/og.png"
+    alt = "Ghanti. Your agent calls. You answer."
+    tags = {
+        "og:type": "website", "og:site_name": "Ghanti", "og:url": base + path,
+        "og:title": title, "og:description": description, "og:image": image,
+        "og:image:type": "image/png", "og:image:width": "1200",
+        "og:image:height": "630", "og:image:alt": alt,
+        "twitter:card": "summary_large_image", "twitter:title": title,
+        "twitter:description": description, "twitter:image": image, "twitter:image:alt": alt,
+    }
+    metadata = []
+    for key, value in tags.items():
+        attr = "property" if key.startswith("og:") else "name"
+        metadata.append(f'<meta {attr}="{key}" content="{escape(value)}">')
+    page = (config.UI / filename).read_text(encoding="utf-8")
+    return HTMLResponse(page.replace("</title>", "</title>\n" + "\n".join(metadata), 1))
+
+
+app.mount("/ui", StaticFiles(directory=config.UI, html=True), name="ui")

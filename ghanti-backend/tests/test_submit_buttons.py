@@ -58,4 +58,5 @@ def test_call_handler_surfaces_errors_not_silent():
     assert "Could not load your dashboard" in JS
     assert "Already working, please wait..." in HTML
     assert "Already working, please wait..." in JS
-    assert "Enter your phone number first." in JS
+    assert 'id="phone" type="hidden"' in HTML
+    assert "Enter your name first." in JS

@@ -87,6 +87,11 @@ function tourUser() {
 
 function updateOnboarding(profile) {
     const ready = Boolean(profile.owner_name?.trim() && profile.owner_phone_set)
+    if (profile.awaiting_host && !requestedPhone) {
+        requestedPhone = 'host'
+        expiresAt = Date.now() + 300000
+        updateVerifyButton()
+    }
     profileKnown = true
     document.body.classList.remove('booting')
     const wasReady = profileReady
@@ -100,8 +105,8 @@ function updateOnboarding(profile) {
         if (!setupTourShown && user) {
             setupTourShown = startTour('ghanti-setup-tour-v1:' + user, [
                 { element: '#name', popover: { title: 'Welcome to Ghanti', description: 'Enter your name first.' } },
-                { element: '#phone', popover: { title: 'Verify your phone', description: 'Enter your number, then Call me with a code. Ghanti rings you and speaks a 6-digit code.' } },
-                { element: '#otp', popover: { title: 'Enter the code', description: 'Type the 6 digits you heard, then Verify number. Your dashboard opens after that.' } }
+                { element: '#callCodeBtn', popover: { title: 'Host approval', description: 'Request a code from the review host.' } },
+                { element: '#otp', popover: { title: 'Enter the code', description: 'Enter the code from the host and select Verify. Your dashboard opens after that.' } }
             ])
         }
         return
@@ -296,7 +301,7 @@ async function load(force = false) {
             const rows = profileReady ? await api('calls') : []
             // Saved-number line updates even when nothing else changed, so a
             // verify success is visible without waiting for another change.
-            $('ownerStatus').textContent = s.owner_phone_set ? 'Saved ' + s.owner_phone_masked : 'No phone saved'
+            $('ownerStatus').textContent = s.owner_phone_set ? 'Approved' : 'Awaiting approval'
             if (!error && JSON.stringify([settings, calls]) === JSON.stringify([s, rows])) return
             settings = s; calls = rows; error = false
             if ($('signedInAs') && s.email) $('signedInAs').textContent = 'Signed in as ' + s.email
@@ -327,7 +332,7 @@ let requestedPhone = ''
 let expiresAt = 0
 function updateVerifyButton() {
     $('verifyBtn').disabled = verifyBusy || Date.now() >= expiresAt ||
-        !requestedPhone || requestedPhone !== $('phone').value.trim() ||
+        !requestedPhone ||
         !/^\d{6}$/.test($('otp').value.replace(/\s/g, ''))
 }
 $('otp').addEventListener('input', updateVerifyButton)
@@ -351,7 +356,7 @@ async function verifyAction(path, data) {
     try {
         const result = await api(path, data, path === 'settings' ? 60000 : 30000)
         if (path === 'settings' && data.owner_phone_number.trim() === $('phone').value.trim()) {
-            requestedPhone = data.owner_phone_number.trim()
+            requestedPhone = 'host'
             expiresAt = Date.now() + 300000
             setTimeout(updateVerifyButton, 300000)
         }
@@ -373,7 +378,7 @@ async function verifyAction(path, data) {
         updateVerifyButton()
     }
 }
-function saveOwner() { if (!$('name').value.trim()) { $('name').focus(); $('verificationResult').textContent = 'Enter your name first.'; return } if (!$('phone').value.trim()) { $('phone').focus(); $('verificationResult').textContent = 'Enter your phone number first.'; return } verifyAction('settings', { owner_name: $('name').value, owner_phone_number: $('phone').value }) }
+function saveOwner() { if (!$('name').value.trim()) { $('name').focus(); $('verificationResult').textContent = 'Enter your name first.'; return } verifyAction('settings', { owner_name: $('name').value, owner_phone_number: $('phone').value }) }
 
 // One call/test at a time: disable Call me / Sample / Run text test while
 // any is running locally, or while the call list shows a recent

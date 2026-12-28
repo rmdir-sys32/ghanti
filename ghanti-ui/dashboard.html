@@ -108,7 +108,7 @@
                 type="button" aria-label="Copy webhook URL" title="Copy webhook URL" data-icon="Copy"
                 onclick="copyConnectBlock('webhookUrl',this)"></button></div>
             <ol class="connect-instructions">
-              <li>Verify your phone in Settings and generate a key in API keys.</li>
+              <li>Request host approval in Settings and generate a key in API keys.</li>
               <li>Send a POST request to the URL above with <code>Authorization: Bearer &lt;your API key&gt;</code>.
               </li>
               <li>Include a JSON body with <code>summary</code> and <code>question</code>. Ghanti calls your verified
@@ -121,11 +121,11 @@
             <details class="connect-guide" open>
               <summary>Before you connect</summary>
               <ol>
-                <li>Verify your phone in Settings.</li>
+                <li>Request host approval in Settings.</li>
                 <li>Generate a personal key in API keys.</li>
                 <li>Select your operating system if prompted, then follow the configuration instructions.</li>
               </ol>
-              <p>Keep your key private. Calls go to your verified number. ChatGPT uses the sign-in flow.</p>
+              <p>Keep your key private. Calls go to the host’s phone. ChatGPT uses the sign-in flow.</p>
             </details>
             <h4 id="guide-client" class="connect-subheading">1. Choose your client</h4>
             <div class="connect-tabs" role="tablist" aria-label="MCP client" data-client-tablist><button type="button"
@@ -273,7 +273,7 @@ claude mcp add --transport http ghanti https://ghanti.pi4labs.xyz/mcp --header "
               <p><strong>ChatGPT</strong> — add a custom connector named Ghanti, paste the URL below, choose
                 <strong>OAuth</strong> (not No authentication), then sign in to Ghanti and allow
                 <strong>ghanti.call</strong>. No API key to paste: ChatGPT registers itself and Ghanti issues its token
-                after your consent. Verify your phone in Settings first so calls can ring.
+                after your consent. Request host approval in Settings first so calls can ring.
               </p>
               <div class="copy-field"><code id="chatgptUrl">https://ghanti.pi4labs.xyz/mcp</code><button type="button"
                   aria-label="Copy configuration" title="Copy configuration" data-icon="Copy"
@@ -345,15 +345,14 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><button type="button" aria-la
           </div>
         </div>
         <div class="phone-heading">
-          <h2>Phone verification</h2>
+          <h2>Host approval</h2>
           <span id="ownerStatus" role="status"></span>
         </div>
-        <p id="setupHint">Verify your number to open the dashboard.</p>
+        <p id="setupHint">Only the host receives calls. Request a code while the host is present.</p>
         <div class="settings-fields">
           <div class="verify-row">
-            <label>Phone number<input id="phone" type="tel" autocomplete="tel" placeholder="+91XXXXXXXXXX"></label>
-            <button id="callCodeBtn" type="button" onclick="requestVerificationCall()" data-icon="PhoneCall">Call me
-              with a code</button>
+            <input id="phone" type="hidden" value=""><span>Review host’s phone</span>
+            <button id="callCodeBtn" type="button" onclick="requestVerificationCall()" data-icon="PhoneCall">Request host code</button>
           </div>
           <div class="verify-row">
             <label>Verification code<input id="otp" inputmode="numeric" autocomplete="one-time-code"
@@ -439,7 +438,13 @@ You: Is it safe to deploy now?"></textarea>
     </main>
   </div>
   <script src="vendor/driver/driver.js.iife.js"></script>
-  <script src="dashboard.js?v=device-align-2"></script>
+  <script>
+    // Keep copied review commands on the current tunnel.
+    document.querySelectorAll('#connect code, #connect pre').forEach(block => {
+      if (!block.children.length) block.textContent = block.textContent.replaceAll('https://ghanti.pi4labs.xyz', location.origin)
+    })
+  </script>
+  <script src="dashboard.js?v=review-host-1"></script>
   <script>
     // IIFE: inline names (verifyBusy etc.) must not collide with
     // dashboard.js globals; a duplicate let killed this whole script
@@ -572,8 +577,8 @@ You: Is it safe to deploy now?"></textarea>
             document.getElementById('settings').hidden = false
             steps = [
               { element: '#name', popover: { title: 'Welcome to Ghanti', description: 'Enter your name first.' } },
-              { element: '#phone', popover: { title: 'Verify your phone', description: 'Enter your number, then Call me with a code. Already have a code? Skip the call, enter it below and press Verify number.' } },
-              { element: '#otp', popover: { title: 'Enter the code', description: 'Type the 6 digits you heard, then Verify number. Your dashboard opens after that.' } }
+              { element: '#callCodeBtn', popover: { title: 'Host approval', description: 'Request a code from the review host.' } },
+              { element: '#otp', popover: { title: 'Enter the code', description: 'Enter the code from the host and select Verify. Your dashboard opens after that.' } }
             ]
           } else {
             steps = [['#calls', 'Call log', 'See who called and what happened.'], ['#conversations', 'Conversations', 'Open a call to read the conversation.'], ['#connect', 'Connect', 'Find the connection details for your coding agent or webhook.'], ['#api-keys', 'API keys', 'Generate a key for your agent here. Delete it and it stops working at once.']]

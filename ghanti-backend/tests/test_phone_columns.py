@@ -30,7 +30,7 @@ def _restart_migrations():
 def isolated(monkeypatch):
     """Fresh tables per test in the ephemeral/Neon test Postgres."""
     conn = db._open_database()
-    for table in ("calls", "call_traces", "pending_questions",
+    for table in ("phone_claims", "verification_daily", "calls", "call_traces", "pending_questions",
                   "api_keys", "users", "waitlist", "kv"):
         conn.execute(f'DELETE FROM "{table}"')
     conn.commit(); conn.close()

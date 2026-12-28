@@ -203,7 +203,7 @@ def _migrate_legacy_agent_keys(connection):
                     user_id_for_email(owner),
                     owner,
                     key_hash,
-                    "gh_••••legacy",
+                    "gh_Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢legacy",
                     "Legacy agent key",
                     int(time.time()),
                     None,
@@ -269,6 +269,9 @@ _MIGRATION_LOCK_KEY = 727272  # arbitrary fixed key, Ghanti only
 
 def _run_migrations(connection):
     """Create/upgrade every table. Caller holds locks + transaction."""
+    connection.execute("""CREATE TABLE IF NOT EXISTS verification_daily (
+        destination_hash TEXT PRIMARY KEY, attempted_on DATE NOT NULL
+    )""")
     connection.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
     connection.execute(
         "CREATE TABLE IF NOT EXISTS waitlist (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, joined_at TEXT NOT NULL)"
@@ -301,6 +304,14 @@ def _run_migrations(connection):
     )
     # Verified phone lives in users columns now, not kv JSON.
     _migrate_verified_phones(connection)
+    connection.execute("""CREATE TABLE IF NOT EXISTS phone_claims (
+        phone TEXT PRIMARY KEY, account TEXT NOT NULL
+    )""")
+    connection.execute("""INSERT INTO phone_claims (phone, account)
+        SELECT phone_number, lower(email) FROM users
+        WHERE phone_number <> '' AND phone_number <> ?
+        ORDER BY phone_verified_at, email ON CONFLICT DO NOTHING""",
+        (config.OWNER_PHONE_NUMBER.strip(),))
     # Personal agent/API keys: separate persistent table, hash only.
     # revoked_at set = deleted from the user's end: the row stays for
     # audit/status, but auth only accepts rows with revoked_at empty.
@@ -585,6 +596,22 @@ def delete_call(call_id, owner_email=None):
     return deleted
 
 
+def reserve_verification_call(destination_hash):
+    """Atomically allow one provider attempt per destination per Indian calendar day."""
+    connection = _open_database()
+    try:
+        cursor = connection.execute("""
+            INSERT INTO verification_daily (destination_hash, attempted_on)
+            VALUES (?, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
+            ON CONFLICT (destination_hash) DO UPDATE SET attempted_on = EXCLUDED.attempted_on
+            WHERE verification_daily.attempted_on < EXCLUDED.attempted_on
+        """, (destination_hash,))
+        connection.commit()
+        return cursor.rowcount == 1
+    finally:
+        connection.close()
+
+
 def set_pending_question(call_id, question):
     """Park one call's mid-call question; returns its pending record."""
     import uuid
@@ -710,6 +737,21 @@ def get_user(email):
     }
 
 
+class PhoneAlreadyUsed(Exception):
+    pass
+
+
+def phone_used_elsewhere(email, phone):
+    connection = _open_database()
+    try:
+        return bool(connection.execute(
+            "SELECT 1 FROM phone_claims WHERE phone=? AND account<>?",
+            (phone, email.strip().lower()),
+        ).fetchone())
+    finally:
+        connection.close()
+
+
 def save_verified_phone(email, name, phone_number):
     """Save verified name+phone in users columns. False if no account.
 
@@ -718,19 +760,32 @@ def save_verified_phone(email, name, phone_number):
     """
     owner = str(email).strip().lower()
     connection = _open_database()
-    cursor = connection.execute(
-        "UPDATE users SET name=?, phone_number=?, phone_verified_at=? "
-        "WHERE lower(email)=?",
-        (name, phone_number, int(time.time()), owner),
-    )
-    if cursor.rowcount:
-        connection.execute(
-            "DELETE FROM kv WHERE k=?", ("verified-phone:" + owner,)
+    try:
+        connection.execute("BEGIN")
+        if phone_number != config.OWNER_PHONE_NUMBER.strip():
+            claim = connection.execute("""
+                INSERT INTO phone_claims (phone, account) VALUES (?, ?)
+                ON CONFLICT (phone) DO UPDATE SET account=EXCLUDED.account
+                WHERE phone_claims.account=EXCLUDED.account
+            """, (phone_number, owner))
+            if not claim.rowcount:
+                raise PhoneAlreadyUsed()
+        cursor = connection.execute(
+            "UPDATE users SET name=?, phone_number=?, phone_verified_at=? "
+            "WHERE lower(email)=?",
+            (name, phone_number, int(time.time()), owner),
         )
-    connection.commit()
-    saved = cursor.rowcount > 0
-    connection.close()
-    return saved
+        if cursor.rowcount:
+            connection.execute(
+                "DELETE FROM kv WHERE k=?", ("verified-phone:" + owner,)
+            )
+        if cursor.rowcount:
+            connection.execute("COMMIT")
+            return True
+        return False
+    finally:
+        connection.close()
+
 
 
 def add_user(email, password_hash, name=""):

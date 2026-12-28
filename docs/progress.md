@@ -211,3 +211,10 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-28 11:40 IST: Finalized dashboard layout and device icon alignment. Prepared the dashboard, verification, client identification and test updates for release.
 - 2026-12-28 11:40 IST: Release checks passed JavaScript syntax and browser alignment. UI regression suite has 12 stale assertions failing and 13 passing. Database suite not run without a dedicated test database.
 - 2026-12-28 11:50 IST: Replaced stale dashboard assertions, tested all test files separately with temporary PostgreSQL, and verified the call log checks. Text simulation accepts verified personal keys again.
+- 2026-12-28 13:50 IST: Updated the README with phone verification, MCP and webhook examples, local setup and test instructions.
+- 2026-12-28 14:38 IST: Created review/owner-phone-only for supervised tunnel sessions. Host approval and one call per process. 14 mocked and UI checks passed.
+- 2026-12-28 14:41 IST: Added Open Graph and X previews with a 1200x630 card. All eight local route tests passed.
+- 2026-12-28 14:49 IST: Removed per-run OTP and project call caps on the review branch. Tested repeat requests across accounts with mocked calls.
+- 2026-12-28 15:34 IST: Added a persistent daily OTP attempt limit per non-owner destination in standard mode. Review mode stays host-only. Nine review and phone tests passed with mocked dialing.
+2026-12-28 16:08 IST - Added persistent phone ownership checks before dialing and saving. Review mode keeps the host destination. All 25 focused tests passed.
+- 2026-12-28 16:20 IST: Made review mode opt-in with GHANTI_REVIEW_ONLY (VM standard mode), pushed latest PC work and deployed to VM. Tests per file: 107 passed, 21 failed (stale UI assertions and old tests reusing one phone number against daily OTP/phone-ownership rules).

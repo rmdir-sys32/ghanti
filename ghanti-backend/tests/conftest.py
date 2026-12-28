@@ -22,7 +22,7 @@ import time
 os.environ.setdefault("GHANTI_ENV", "dev")
 os.environ.setdefault("ADMIN_EMAIL", "admin@test.com,second@test.com")
 
-TABLES = ("calls", "call_traces", "pending_questions", "api_keys",
+TABLES = ("phone_claims", "verification_daily", "calls", "call_traces", "pending_questions", "api_keys",
           "oauth_clients", "oauth_codes", "oauth_tokens",
           "users", "waitlist", "kv")
 
@@ -111,3 +111,7 @@ else:
             "requirements-test.txt for ephemeral Postgres. "
             f"Ephemeral start failed: {error}"
         ) from error
+
+# Baseline suite exercises standard behavior. Review tests enable the tunnel policy.
+import config
+config.REVIEW_ONLY = False

@@ -3,6 +3,12 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Shared Ghanti links include Open Graph and X previews using PUBLIC_BASE_URL.
+
+- Review branch only — multiple accounts can request codes and place sequential calls to the host phone without restarting. Approval stays in memory. Connect uses the tunnel origin. Review mode is opt-in with GHANTI_REVIEW_ONLY=1; the VM runs standard mode.
+
+- The README covers first calls, MCP clients, webhook results, local setup and isolated tests.
+
 - Regression tests cover current dashboard controls, device headings and isolated PostgreSQL on Windows.
 
 - Device cells show only the client icon, with the name available on hover.
@@ -154,3 +160,4 @@ Read bottom for pending. Only Completed / Progress.
 - Local PC sync: rename ghanti-ui/dashboard.txt -> dashboard.js if stale; local .env GHANTI_ENV=dev, PUBLIC_BASE_URL=https://ghanti-dev.pi4labs.xyz, production-branch DATABASE_URL; restart backend + cloudflared tunnel for local testing
 - Demo video, posts, forms, checkpoint daily
 
+- Standard verification reserves each non-owner phone number for its first account, even after a phone change. The configured host number can be shared.

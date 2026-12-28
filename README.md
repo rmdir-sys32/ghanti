@@ -1,62 +1,48 @@
 # Ghanti
 
-**Anything can ring you.**
+Ghanti lets a coding agent or webhook call your verified phone, ask a question, and retrieve your spoken reply.
 
-Ghanti is a voice-calling layer for anything that needs a human. Connect a system, and when it needs you, Ghanti places a real phone call with a spoken summary. You reply by voice, and your answer goes straight back to the system. No app, no screen, no dashboard to babysit.
+For example, a build finishes while you're away from your desk. Your agent calls to ask whether it should deploy. You can ask what changed, hear the agent's answer, and give your decision. Your agent decides how to act on the reply.
 
-Notifications get ignored. Alarms get snoozed. A ringing phone does not.
+[Open Ghanti](https://ghanti.pi4labs.xyz/ui/login.html) · [Connect an agent](#connect-an-agent) · [Use a webhook](#use-a-webhook) · [Run locally](#run-locally) · [Run tests](#run-tests)
 
-## What can connect
+## Make your first call
 
-- **Coding agents** — your agent finishes, gets stuck, or needs a decision while you are away from the keyboard. Ghanti calls, you approve by voice, the agent continues. Connect over MCP with the `call_me` tool.
-- **Fitness bands and health devices** — heart rate or oxygen crosses a threshold, Ghanti calls you or a family member immediately, not a silent push notification.
-- **Embedded systems** — a farm soil sensor finds dry soil, a machine faults, a device needs attention. It sends one webhook, the responsible human gets a call in their language.
-- **Calendars, CRMs, and dashboards** — a hot lead, a stuck customer conversation, a payment failure, a meeting you cannot miss. Any system that can send a webhook can ask Ghanti to call.
+1. Sign in and open **Settings**. Enter your name and phone number with its country code.
+2. Select **Call me with a code**. Enter the code you hear and select **Verify**. Project calls go only to the verified number on your account.
+3. Open **Calls → Make a call**. Enter a short summary and a question, then select **Call me**. This places a real call when calling is configured.
+4. Open **Calls → View** to review the transcript, reply, and event trace.
 
-## How it works
+To try the conversation without dialing, use **Text test** on the same page. The sparkle button fills in three sample questions. Select **Run text test** to save a simulated conversation and inspect its trace. This is a temporary hackathon preview.
 
-1. Connect via **MCP** (coding agents) or a **webhook URL** (everything else).
-2. Send a summary and an optional question when a human is needed.
-3. Ghanti places a real phone call using Sarvam Voice Agents, speaks the summary, and asks the question.
-4. Your spoken reply is captured and sent back to your system.
+## Connect an agent
 
-Guards built in: verified owner number only and a full call log with transcripts.
+The hosted MCP server uses Streamable HTTP. You can connect without cloning this repository.
 
-## Repo layout
+| Client | How to authorize |
+| --- | --- |
+| [ChatGPT](#chatgpt) | Sign in with OAuth and approve access. |
+| [Claude Code](#claude-code), [Claude Desktop](#claude-desktop), [Codex](#codex), [Cursor](#cursor) | Generate a personal key under **API keys**. Copy it when it appears and keep it private. |
 
-- `waitlist/` — landing page, live at https://tryghanti.vercel.app
-- `ghanti-ui/` — dashboard: calls, conversations, settings, test, connect
-- `ghanti-backend/` — FastAPI backend + Python MCP server
+You can reuse one key across clients. Deleting it revokes access for every client using it. The optional `client_name` on `call_me` identifies the app in the **Device** column. It is a self-reported label, so it cannot prove which physical device or person initiated the call.
 
-Built for the Sarvam AI Year-End Hackathon (Dec 25-30, 2026) with Sarvam Voice Agents, Bulbul, Saaras, and Sarvam's 1.05B conversation model.
+### Try an agent prompt
 
-## Setup
+> When the build finishes, call me with a summary and ask whether to deploy. Include your client name. Wait for my reply and answer any questions I ask during the call.
 
-Waitlist: deploy `waitlist/` on Vercel with a Vercel Blob store linked (`BLOB_READ_WRITE_TOKEN` is added automatically).
+The agent starts with `call_me`, then loops on `wait_for_result` with the returned call ID. If you ask a follow-up, it uses `answer_question` and resumes waiting. It can retrieve the saved conversation with `get_call_result`.
 
-Backend:
-```bash
-cd ghanti-backend
-pip install -r requirements.txt
-cp .env.example .env   # Sarvam keys, agent number, your phone
-uvicorn app:app --port 8000
-```
-Open http://localhost:8000 for the dashboard. Without Sarvam keys it runs in dry-run mode.
+### ChatGPT
 
-## Connect your coding agent (remote MCP, no clone)
-
-Works with ChatGPT, Claude Code, Claude Desktop, Codex, Cursor, and any MCP client that supports remote
-(streamable HTTP) servers. Generate a personal key in the dashboard **API keys**
-section, verify your phone, and set the key as the `GHANTI_PERSONAL_KEY`
-environment variable. Never paste the key into a shared config file.
-
-**ChatGPT** — add a custom connector named Ghanti with
+Add a custom connector named Ghanti with
 `https://ghanti.pi4labs.xyz/mcp`, choose **OAuth** (not No authentication),
 then sign in to Ghanti and allow the `ghanti.call` scope. No API key to
 paste: ChatGPT dynamically registers itself, Ghanti shows login + consent,
 and the issued token rings only your verified phone.
 
-**Claude Code** — run once, then restart Claude Code.
+### Claude Code
+
+Run the command for your shell, then restart Claude Code. These commands expand the key into the saved header. Keep the resulting configuration private.
 
 Windows (PowerShell):
 
@@ -72,7 +58,9 @@ export GHANTI_PERSONAL_KEY="<new key>"
 claude mcp add --transport http ghanti https://ghanti.pi4labs.xyz/mcp --header "Authorization: Bearer $GHANTI_PERSONAL_KEY"
 ```
 
-**Claude Desktop** — Customize > Connectors > Add > Add custom connector,
+### Claude Desktop
+
+Go to Customize > Connectors > Add > Add custom connector,
 name it Ghanti, paste `https://ghanti.pi4labs.xyz/mcp`. Under Request headers
 add `Authorization` with value `Bearer <new key>` (choose API key / No sign-in
 if asked, not OAuth). Then Connect and turn Ghanti on in the chat's Connectors
@@ -100,7 +88,9 @@ Needs Node.js; `mcp-remote` bridges to the same URL. Windows uses
 }
 ```
 
-**Codex** — add to `~/.codex/config.toml`, restart Codex:
+### Codex
+
+Set `GHANTI_PERSONAL_KEY` in the environment that launches Codex. Add this block to `~/.codex/config.toml` and restart Codex.
 
 ```toml
 [mcp_servers.ghanti]
@@ -108,7 +98,9 @@ url = "https://ghanti.pi4labs.xyz/mcp"
 bearer_token_env_var = "GHANTI_PERSONAL_KEY"
 ```
 
-**Cursor** — add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json`
+### Cursor
+
+Add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json`
 (one project), restart Cursor:
 
 ```json
@@ -122,7 +114,9 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"
 }
 ```
 
-**Any other MCP client** — remote HTTP server, same URL and header:
+### Other MCP clients
+
+Use the remote HTTP endpoint and bearer header. Adapt the environment variable syntax to your client.
 
 ```json
 {
@@ -140,7 +134,87 @@ Clients that cannot set `Authorization` can send `X-API-Key: <key>` instead.
 Testing the local backend? Swap the URL for `https://ghanti-dev.pi4labs.xyz/mcp`
 while the Cloudflare tunnel and local backend are running.
 
-Tools: `call_me`, `wait_for_result`, `answer_question`, `get_call_result`. Tell
-your agent: "call me after you are done, stay in the wait_for_result loop, answer
-my mid-call questions." Local stdio fallback: `python ghanti-backend/mcp/server.py`
-with `GHANTI_URL` and `GHANTI_PERSONAL_KEY` set.
+## Use a webhook
+
+A script, device, or automation can call the same verified number. Set `GHANTI_PERSONAL_KEY` in the calling process. The following Bash example **places a real call**.
+
+```bash
+curl --fail-with-body https://ghanti.pi4labs.xyz/webhook/trigger \
+  -H "Authorization: Bearer $GHANTI_PERSONAL_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"summary":"The staging build passed.","question":"Should I deploy it?","agent_name":"Build server"}'
+```
+
+Only `summary` is required. Omit `phone_number` so Ghanti uses the verified destination. The initial response contains the call's `id`. Use it to fetch the result after the call ends.
+
+```bash
+CALL_ID="<id from the trigger response>"
+curl --fail-with-body "https://ghanti.pi4labs.xyz/api/calls/$CALL_ID" \
+  -H "Authorization: Bearer $GHANTI_PERSONAL_KEY"
+```
+
+Check `status`, `user_response`, and `transcript`. If the call is still active, fetch the same record again. Sending another trigger requests another call.
+
+## Run locally
+
+Use Python with a virtual environment and a PostgreSQL database. The FastAPI app serves the dashboard and MCP endpoint together.
+
+```bash
+cd ghanti-backend
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+On Windows PowerShell, use `.\.venv\Scripts\Activate.ps1` for activation and `Copy-Item .env.example .env` to create the file. Preserve any existing `.env`.
+
+Configure [the backend environment](ghanti-backend/.env.example) before starting the app.
+
+| Setting | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Required PostgreSQL connection string. Use a dedicated development database. `GHANTI_ENV=dev` only changes the environment label. |
+| `JWT_SECRET` | A private, randomly generated signing secret for login sessions. |
+| `SARVAM_API_KEY`, `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`, `SARVAM_APP_ID`, `SARVAM_APP_VERSION` | Credentials and voice agent configuration for live calls. |
+| `SARVAM_CONNECTION_ID`, `AGENT_PHONE_NUMBER` | Outbound calling connection and caller number. |
+| `PUBLIC_BASE_URL` | Public HTTPS origin for Sarvam callbacks. See the [local tunnel guide](docs/tunnel-local-test.md). |
+
+```bash
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Open [local sign-in](http://localhost:8000/ui/login.html) or check [service health](http://localhost:8000/health). A `dry_run` result means no phone rang. Receiving a verification code by phone requires live calling.
+
+For a local stdio MCP client, run `python mcp/server.py` from `ghanti-backend/` with `GHANTI_URL` and `GHANTI_PERSONAL_KEY` set for the same server.
+
+## Run tests
+
+From `ghanti-backend/`, install the test dependencies. Use Node.js for the JavaScript checks. On Windows, put PostgreSQL's `bin` directory on your PATH.
+
+**Leave `TEST_DATABASE_URL` unset to use temporary PostgreSQL.** The test setup drops tables when an explicit test URL is supplied. Never use a shared or production database for tests.
+
+Run each test file in a fresh process to isolate database state and the MCP session manager.
+
+```bash
+python -m pip install -r requirements-test.txt
+for file in tests/test_*.py; do
+  python -m pytest -q "$file" || exit 1
+done
+```
+
+```powershell
+python -m pip install -r requirements-test.txt
+foreach ($file in Get-ChildItem tests/test_*.py) {
+    python -m pytest -q $file.FullName
+    if ($LASTEXITCODE -ne 0) { throw "Failed $file" }
+}
+```
+
+## Project guide
+
+- [Backend](ghanti-backend/) contains FastAPI routes, authentication, phone verification, call handling, PostgreSQL storage, and MCP tools.
+- [Dashboard](ghanti-ui/) contains the HTML, CSS, JavaScript, and client icons. [DESIGN.md](DESIGN.md) documents the visual system.
+- [Waitlist](waitlist/) is the separate landing site.
+- [Features](docs/features.md) tracks completed and planned work. [Progress](docs/progress.md) records changes in chronological order.
+
+Built for the Sarvam AI Year-End Hackathon with Sarvam Voice Agents, Bulbul, Saaras, and Sarvam's 1.05B conversation model.
