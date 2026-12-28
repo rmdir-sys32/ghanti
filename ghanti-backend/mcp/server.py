@@ -70,7 +70,7 @@ def _result(response):
 
 
 @mcp.tool()
-def call_me(summary: str, question: str = "", context: str = "") -> dict:
+def call_me(summary: str, question: str = "", context: str = "", client_name: str = "") -> dict:
     """Call the owner on their phone with a spoken summary.
 
     Use only when the owner explicitly asked you to call them, e.g.
@@ -83,6 +83,7 @@ def call_me(summary: str, question: str = "", context: str = "") -> dict:
     mid-call: read files / check whatever is needed, answer fast with
     answer_question, then wait_for_result again. Final result has the
     owner's spoken reply (user_response) and full transcript.
+    Supply client_name with your client name, such as Codex or Claude Code.
     """
     response = httpx.post(
         f"{GHANTI_URL}/api/calls",
@@ -91,7 +92,7 @@ def call_me(summary: str, question: str = "", context: str = "") -> dict:
             "question": question,
             "context": context,
             "source": "mcp",
-            "agent_name": "coding agent",
+            "agent_name": client_name.strip()[:120] or "Unknown client",
         },
         headers=API_KEY_HEADERS,
         timeout=30,

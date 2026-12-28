@@ -134,10 +134,12 @@ def test_mcp_call_me_verified_destination_and_isolation(monkeypatch=None):
         token = v.mcp_owner.set(v.identity("Bearer " + alice_key))
         try:
             result = asyncio.run(remote_mcp.call_me(
-                "Build done", "Deploy now?", "diff context"))
+                "Build done", "Deploy now?", "diff context", client_name="Codex"))
         finally:
             v.mcp_owner.reset(token)
         assert placed == [("+919555555555", "MCP User")]
+        assert result["agent_name"] == "Codex"
+        assert result["source"] == "mcp"
         assert result["owner_email"] == "mcp-alice@example.com"
         assert result["phone_number"] == "+919555555555"
         assert "event" not in result

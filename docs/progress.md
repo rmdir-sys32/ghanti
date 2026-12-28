@@ -140,3 +140,36 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-27 23:58 IST: Connect tabs live fix: unselected tab labels dark on white, code blocks display block with wrap/scroll and spacing, cache-bust connect-fix-20261227-2358; pushed + deployed live.
 - 2026-12-28 00:05 IST: Dashboard reload flash fixed: body starts booting with neutral skeleton, sections/nav hidden and route() waits until auth+settings known, then correct section shows once; load error leaves boot with message; inline tour waits for boot; cache-bust boot-flash-20261228-0005; tests/test_boot_flash.py; pushed + deployed live.
 - 2026-12-28 00:32 IST: ChatGPT MCP OAuth 2.1 implemented: protected-resource + authorization-server discovery, dynamic client registration (exact HTTPS/loopback redirect URIs), Ghanti login + consent page, PKCE S256, one-use hashed codes, opaque hashed access/refresh tokens with expiry + refresh rotation, scope ghanti.call, iss on authorize responses, WWW-Authenticate resource_metadata challenge on /mcp 401; MCP accepts OAuth token tied to user alongside existing personal API key/JWT, OAuth token rejected outside MCP identity. Proper Neon oauth_clients/oauth_codes/oauth_tokens tables (secrets/codes/tokens hashed, console hides hashes). Connect ChatGPT tab + README OAuth instructions, cache-bust chatgpt-oauth-20261228-0035, health build 2026-12-28-chatgpt-oauth. tests/test_oauth.py 5 + full suite 100 passed ephemeral Postgres file-by-file, Sarvam mocked/no real call. Pushed e271881 + deployed VM live, discovery/health/WWW-Authenticate verified.
+- 2026-12-28 01:15 IST: Fixed UI mojibake in dashboard JS: Back to calls arrow, middot separators, ellipsis and em-dash placeholders now use HTML/unicode escapes; scanned all ghanti-ui HTML/JS, no other mojibake; cache-bust mojibake-20261228-0115; tests/test_ui_encoding.py. Local only, not pushed/deployed.
+- 2026-12-28 01:14 IST: Added Playwright browser report. Signup worked; dashboard loading blocked normal access. Diagnostic testing found mobile API key overflow and verified sample, trace, key and text test flows.
+- 2026-12-28 03:21 IST: Docs reconciled with verified state, PC local only, no push/deploy: Stranger Test ran 2026-12-27 (unaided signup, voice OTP verified, limits + tour overlay found and fixed; form/recording submission unconfirmed); Cloudflare dev tunnel ghanti-dev.pi4labs.xyz working to PC localhost (VM ghanti.pi4labs.xyz separate); Neon one production branch for dev+prod, verification + demo limits removed, API keys persistent/revocable; Connect tabs Claude Code/Desktop/Codex/Cursor/generic/ChatGPT OAuth live; MCP renamed Ghanti with logo icon; dashboard boot flash fixed; recent commits aa94e9d/acdf137/2f9eee9/af86ebf/197f381/e271881/7bcec62 verified on GitHub; UI encoding fix remains local, not pushed.
+- 2026-12-28 09:01 IST: Updated Settings, Connect tabs and API key delete icon. Checked dashboard widths and conversation punctuation with mocked data in Playwright. Local only.
+- 2026-12-28 09:09 IST: Polished call log and conversations, grouped mobile actions and enlarged the menu icon. Verified with sample calls in Playwright.
+- 2026-12-28 09:11 IST: Replaced Phosphor placeholders on six Connect client tabs with locally stored brand SVGs.
+
+- 2026-12-28 09:13 IST: Show only client icons in Connect, with names on hover and keyboard focus.
+- 2026-12-28 09:14 IST: Shortened Connect guidance into collapsible setup steps.
+- 2026-12-28 09:18 IST: Replaced broken Claude Code favicon with the local Claude Code logo.
+- 2026-12-28 09:20 IST: Public copy fixed locally, not pushed/deployed: README Sarvam 105B corrected to 1.05B conversation model; ghanti-ui index/landing FAQ quiet-hours/limits promise replaced with calls only when agent/system asks; tests/test_public_copy.py static guard.
+- 2026-12-28 09:21 IST: Added local OS brand icons and moved Webhook above MCP in a collapsible section.
+- 2026-12-28 09:23 IST: Replaced header connection help with a tour replay button, keeping automatic tours once per account in the browser.
+- 2026-12-28 09:25 IST: Fixed Webhook heading missing during dashboard startup and added a markup regression test.
+- 2026-12-28 09:26 IST: Removed Webhook collapse so its URL and Copy button stay visible.
+- 2026-12-28 09:28 IST: Moved copy icons inside Connect fields on desktop and mobile.
+- 2026-12-28 09:30 IST: Made Connect OS tabs icon-only with accessible names and compact mobile controls.
+- 2026-12-28 09:32 IST: Added visible numbered Webhook and MCP setup guidance.
+- 2026-12-28 09:33 IST: Fixed inline code alignment in Webhook instructions.
+- 2026-12-28 09:34 IST: Tightened Connect spacing around setup steps and selectors.
+- 2026-12-28 09:36 IST: Added document headings and a distinct prerequisites section to MCP setup.
+- 2026-12-28 09:39 IST: Added Connect documentation navigation and full guide copying.
+- 2026-12-28 09:42 IST: Centered dashboard tables and forms with width limits for large screens.
+- 2026-12-28 09:45 IST: Aligned Settings with the dashboard and grouped the fields into responsive columns.
+- 2026-12-28 09:46 IST: Added the phone icon and accent color, and gated Verify on a requested code for the current number.
+- 2026-12-28 09:49 IST: Added collapsed sidebar navigation icons and a hamburger toggle.
+- 2026-12-28 09:50 IST: Added logout confirmation before clearing the session.
+- 2026-12-28 09:59 IST: Standardized table dates to DD/MM/YYYY.
+- 2026-12-28 10:13 IST: Compacted call log summaries, added source badges and status colors, and removed question and reply columns.
+- 2026-12-28 10:14 IST: Refined Call log text weight, badge width and column spacing.
+- 2026-12-28 10:15 IST: Added a separate color-coded source column to the call log.
+- 2026-12-28 10:17 IST: Changed the source column to show MCP, Webhook or Dashboard using the recorded method.
+- 2026-12-28 10:20 IST: Added optional MCP client names to remote and local calls and displayed the agent in the call log.

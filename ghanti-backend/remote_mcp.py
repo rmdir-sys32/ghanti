@@ -66,19 +66,21 @@ mcp = FastMCP(
 
 
 @mcp.tool()
-async def call_me(summary: str, question: str = "", context: str = "") -> dict:
+async def call_me(summary: str, question: str = "", context: str = "", client_name: str = "") -> dict:
     """Call the owner on their phone with a spoken summary.
 
     Use only when the owner explicitly asked you to call them, e.g.
     "call me after you are done". The call always rings. Keep summary
     under 3 sentences. Put file snippets/diffs/errors in context.
+    Supply client_name with your coding client name, such as Codex, Claude Code, or Cursor.
+    This is a display label supplied by the client.
     Returns a call_id. Then loop wait_for_result(call_id) until the
     call ends: pending_question means the owner asked something
     mid-call, answer it with answer_question, then wait again.
     """
     return await call_service.trigger_call(
         CallRequest(summary=summary, question=question, context=context,
-                    source="mcp", agent_name="coding agent"),
+                    source="mcp", agent_name=client_name.strip()[:120] or "Unknown client"),
         mcp_owner.get(),
     )
 
