@@ -3,10 +3,12 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- API key previews show four masking dots, including older previews saved with encoding errors.
+
 - Signup opens phone setup without a duplicate tour. Expired sessions return to login. API keys use labeled rows on mobile.
 
 - The Ghanti plugin includes a high-contrast icon for light and dark surfaces.
-- Phone ownership and daily verification limits apply to all accounts.
+- Each phone number stays linked to its first verified account. One verification call attempt is allowed per number per day, resetting at midnight IST.
 
 - Shared Ghanti links include Open Graph and X previews using PUBLIC_BASE_URL.
 
@@ -33,13 +35,13 @@ Read bottom for pending. Only Completed / Progress.
 
 - Collapsed navigation hides the Super Admin label while retaining its crown icon and accessible name.
 
-- Call log Device column shows client logos and names, with a link icon for webhooks.
+- Webhooks use a link icon in the Device column.
 
 - API keys uses a borderless page layout aligned with Settings.
 
 - Test call follows the unboxed Settings layout with responsive field columns.
 
-- Call log retains column headings on mobile with horizontal scrolling. Test call has a phone icon and summaries omit the extra agent label.
+- The call log keeps column headings on mobile and scrolls horizontally. Call summaries omit the agent label.
 
 - Text diagnostics are restricted to super admins. The sidebar uses a crown for Super Admin. Tables use borderless styling.
 
@@ -93,23 +95,22 @@ Read bottom for pending. Only Completed / Progress.
 - Local: Settings Call me with a code click no longer eaten by Driver tour overlay (.driver-overlay pointer-events none, dimming stays); handler surfaces errors/immediate pending text, busy guard shows Already working, phone validated visibly; served-vs-PC byte check + jsdom click harness, tests/test_submit_buttons.py 7 static tests, cache-bust call-button-20261227-2320. Local only, rename dashboard.txt over dashboard.js + hard refresh.
 - Local: /health build marker "2026-12-27-no-demo-limit" proves running backend loaded no-demo-limit code; absent/older = stale process restart. PC code verified no demo limit in verification/project path, dashboard.js is no-demo version. Local only, restart backend.
 - Local: MCP server latest: remote /mcp + local stdio accept personal agent key (Authorization: Bearer <gh_ key> / X-API-Key, GHANTI_PERSONAL_KEY env for Codex/stdio), revoked key 401 next request, owner isolation on call_me/wait/answer/get, verified users.phone_number destination only (unverified 403), no event, no demo limit, per-owner active-call guard, tunnel hosts (ghanti-dev + PUBLIC_BASE_URL) allowed; Connect copy exact headers. tests/test_mcp.py 7 mocked tests pass. Local only, restart backend.
-- Local: demo call limit removed completely: no 7-call cap in project or verification calls, no verification_calls_used counter, settings has no demo_call_limit and dashboard/demo show no limit text; calls_used remains actual placed project calls only and never blocks. Mocked many-call tests, no real call. Local only, restart backend + rename dashboard.txt over dashboard.js + hard refresh.
-- Local: repeated /api/settings deduped: no 5s polling, settings single-flight + 30s cache (15s timeout) shared by dashboard + inline tour, inline fallbacks only when main dashboard.js missing/stale, API-keys list single-flight; backend settings one Neon connection (settings_snapshot, no DDL per request). tests/test_settings_dedupe.py 5 pass. Local only, rename dashboard.txt over dashboard.js + restart backend + hard refresh.
+- Project calls have no demo cap. The usage counter tracks actual calls.
+- The dashboard shares in-flight settings requests and refreshes active operations every five seconds while visible.
 - Local: single spinner + request timeouts: Oat [aria-busy]::before spinner suppressed (was doubling with .spinner element), one centred spinner + pending text on every async button; every request aborts (login 15s, normal API 30s, call 60s, text test 45s, health 15s, copy 5s), error message shown, button re-enables, no infinite pending. tests/test_ui_loaders.py 6 static tests pass. Local only, rename dashboard.txt over dashboard.js + hard refresh; restart local backend to load Neon migration-lock fix if login hangs.
 - Local: dead submit buttons fixed: inline dashboard.html script wrapped in IIFE (let verifyBusy collided with dashboard.js, killing requestVerificationCall so Settings Call me with a code did nothing/no network, also inline tour/API-keys handlers); Test call Call me no longer dropped by setBusy on withBusy-disabled button. jsdom click harness: call-code/verify/generate/call/sample/text-test/login all fire requests, zero JS errors. tests/test_submit_buttons.py 5 static tests. Local only, rename dashboard.txt over dashboard.js + hard refresh.
 - Cloudflare Tunnel working for stranger/local testing: stable https://ghanti-dev.pi4labs.xyz -> PC localhost:8000, replacing ngrok 2-hour links; tunnel ghanti-dev created and DNS routed, health verified env dev/db neon-postgres/Sarvam ready. CORS allows ghanti-dev.pi4labs.xyz + *.trycloudflare.com (ngrok kept as backup); docs/tunnel-local-test.md + docs/cloudflared-config.example.yml + tunnel.txt start script (rename tunnel.bat). Local PUBLIC_BASE_URL=https://ghanti-dev.pi4labs.xyz; VM ghanti.pi4labs.xyz is separate live site.
 - Local: trace logs structured timeline (not a table): Calls View Trace + text-test output share renderTrace, left line/dot, spaced step cards, muted time, colour-coded step chips (trigger blue, Sarvam/call red, tool purple, answer/done green, error red, sample gray), readable detail; CSS in dashboard.css + inline dashboard.html, cache-bust bumped. tests/test_trace_ui.py 3 static tests pass. Local only, rename dashboard.txt over dashboard.js + hard refresh.
 - Live: Neon migrations once per process at startup under advisory lock, one transaction, rollback+retry on failure; plain autocommit connections per request, no ALTER TABLE per request (local+live concurrent traffic no longer queues on users lock). tests/test_db_migrations.py concurrent-open tests pass. Deployed VM ddccfd3, live health prod/neon.
 - Live: loaders on every async button: disabled + spinner + pending text until response, re-enabled on success/error/timeout; verify, call-code, save settings, login, signup, make call, sample, text test, generate/delete/copy API key, view/delete call, copy snippet, tour; duplicate submit blocked. tests/test_ui_loaders.py 5 static tests pass. Deployed VM ddccfd3, setBusy live in dashboard.js/html (local PC still rename dashboard.txt over dashboard.js).
-- Live: verification success flow fixed: code field no longer truncates master codes at 6 chars (maxlength 64, # allowed), verify/call buttons disabled while pending (no duplicate submit), success clears code + shows Saved ***last4 + opens Call log, backend duplicate verify with same saved number is idempotent 200 already-verified (wrong number still 400), success payload carries verified + masked number. 51 tests passed ephemeral Postgres, Sarvam mocked. Deployed VM ddccfd3 (local PC still rename dashboard.txt over dashboard.js).
-- Neon only, SQLite dead, one branch for now: runtime requires DATABASE_URL (clear startup error, no fallback); local GHANTI_ENV=dev and VM GHANTI_ENV=prod both use the Neon production branch (env is only a label, data shared, no dev branch). Verified phone in users.phone_number + phone_verified_at columns. Verification request limit and demo call limit both removed completely (no cooldown/hourly/global/per-account/per-phone cap on requesting a code and no 7-call cap; master code needs no call).
-- Local: stranger verification + ngrok local test: verification request limit removed completely (no cap at all on requesting a code; master code needs no call), CORS for *.ngrok-free.app / *.ngrok.io, relative UI URLs, docs/ngrok-local-test.md (backend 8000 + ngrok http 8000, updates = restart backend only, same link). Tests: Alien-exhausted/stranger + ngrok CORS, 43 passing. Local only, restart backend to load.
+- Verify accepts a code directly. Successful verification clears the code and opens the call log.
+- Neon PostgreSQL stores verified phone numbers and verification timestamps. DATABASE_URL is required.
 - Local: API keys sidebar section + persistent api_keys table (hash only, masked in table, full key shown once, tied to stable users.id; legacy kv keys migrated); validation hashes presented key and checks active row every request with no cache, so delete/revoke stops MCP/webhook/text-test/answer immediately with 401; per-user JWT-only list/generate/delete, last_used_at stamped; POST /api/api-keys route-registration regression test (authenticated generates, unauthenticated 401 not 404), /api/settings api_keys flag + dashboard 404 message expose a stale backend process (restart + hard refresh). Sidebar click opens section even with stale dashboard.js / setup gate timing (inline click + retry, headless proof). Duplicate legacy rows fixed: DB open dedupes api_keys to one row per owner+key_hash (active kept, revoked_at merged so revoked stays revoked), unique owner+hash index on Neon, legacy migration skips hashes already present; repeated-open + existing-duplicates tests added, 41 tests passing. Login for other people: relative API URLs only (no localhost in UI), Please wait + timeout + clear error on login page, CORS for public waitlist origin. Pushed and deployed to VM.
 - Local: call log isolated per user (calls.owner_email; list/detail/delete/sample/text-test/answer identity + owner filter, other user's call 404; MCP get/wait/answer owner-enforced; legacy rows backfill to first configured admin else hidden, console sees all); Settings shows read-only Signed in as <email>. Pushed + deployed to VM.
 - Local: authenticated Sarvam voice OTP, per-account verified destination and personal agent keys. Pending verification lives in memory on one worker.
 - Local: master verification code in Settings (name + phone + code) verifies with no Sarvam call and bypasses the failed-confirm guard (checked first in confirm; wrong guesses still rate-limited; Settings verifies instead of requesting a call when a code is entered), also with pending OTP and empty saved name; salted hash only; /api/settings returns master_verification flag (absent = stale backend process, restart it). User confirmed master code working 2026-12-27.
 - Local: signup Name field saved per user (users.name), used as dashboard display name, Settings prefill and Sarvam user_name; fallback User-<last5> from email hash only when no saved name.
-- Dashboard opens Settings until the owner name and verified phone are saved. Driver.js tour starts at verification for new signup (name -> phone/code -> OTP), then Call log -> Conversations -> Connect after verified; each tour once per account in each browser; sidebar Tour button + ?tour=1 replay anytime for all users (setup if unverified, main if verified), signup redirects ?tour=1#settings, all sidebar icons Phosphor; landing root reroutes signed-in users to /ui/dashboard.html, signed out stays. Local only.
+- Settings stays open until the account has a name and verified phone. The setup tour and dashboard tour run once per account in each browser.
 - Updated AGENTS.md for Neon, SQLite fallback, live MCP calls and documentation updates on every repo change.
 - Real call verified after the 422 fix. The phone rang, the agent answered a follow-up about app.py on the same call, and MCP returned the response.
 - Waitlist landing live, signup storage
@@ -162,5 +163,3 @@ Read bottom for pending. Only Completed / Progress.
 - Waitlist members API: pushed, WAITLIST_ADMIN_SECRET env pending
 - Local PC sync: rename ghanti-ui/dashboard.txt -> dashboard.js if stale; local .env GHANTI_ENV=dev, PUBLIC_BASE_URL=https://ghanti-dev.pi4labs.xyz, production-branch DATABASE_URL; restart backend + cloudflared tunnel for local testing
 - Demo video, posts, forms, checkpoint daily
-
-- Verification reserves each phone number for its first account, even after a phone change. Each number has one OTP call attempt per IST day.

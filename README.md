@@ -13,7 +13,15 @@ For example, a build finishes while you're away from your desk. Your agent calls
 3. Open **Calls → Make a call**. Enter a short summary and a question, then select **Call me**. This places a real call when calling is configured.
 4. Open **Calls → View** to review the transcript, reply, and event trace.
 
+**Verification limits.** Check the number before requesting a code. Each number gets one verification call attempt per day, resetting at midnight in India. Once verified, the number stays linked to its first account even if that account changes numbers. The daily limit applies only to verification calls.
+
 To try the conversation without dialing, use **Text test** on the same page. The sparkle button fills in three sample questions. Select **Run text test** to save a simulated conversation and inspect its trace. This is a temporary hackathon preview.
+
+## Dashboard tips
+
+- After signup, Settings opens automatically. Use the help button to replay the tour. If your session expires, sign in again.
+- On screens up to 640 pixels wide, **API keys** shows each key with labeled fields. The full key appears only when you generate it.
+- Only one call or text test can run per account at a time. Refreshing the dashboard checks for an active operation.
 
 ## Connect an agent
 
@@ -214,6 +222,7 @@ foreach ($file in Get-ChildItem tests/test_*.py) {
 
 - [Backend](ghanti-backend/) contains FastAPI routes, authentication, phone verification, call handling, PostgreSQL storage, and MCP tools.
 - [Dashboard](ghanti-ui/) contains the HTML, CSS, JavaScript, and client icons. [DESIGN.md](DESIGN.md) documents the visual system.
+- [Ghanti plugin](ghanti-plugin/) contains the ChatGPT plugin manifest and icons. The [standalone MCP configuration](ghanti-standalone-mcp.json) points to the hosted server.
 - [Waitlist](waitlist/) is the separate landing site.
 - [Features](docs/features.md) tracks completed and planned work. [Progress](docs/progress.md) records changes in chronological order.
 

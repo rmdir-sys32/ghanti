@@ -220,3 +220,6 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-28 16:20 IST: Made review mode opt-in with GHANTI_REVIEW_ONLY (VM standard mode), pushed latest PC work and deployed to VM. Tests per file: 107 passed, 21 failed (stale UI assertions and old tests reusing one phone number against daily OTP/phone-ownership rules).
 - 2026-12-28 18:32 IST: Removed review-only routing, kept phone ownership and daily OTP limits, updated verification UI and plugin icons, and verified the test files with local PostgreSQL.
 - 2026-12-28 18:52 IST: Fixed signup onboarding and expired-session handling, and made API keys fit mobile. Checked the setup and key rows in a 390px browser preview; eight regression tests passed.
+- 2026-12-28 19:21 IST: Synced README and features with signup, mobile API keys and phone verification rules. Verified the local code graph through Graphify MCP (664 nodes, 1399 edges).
+- 2026-12-28 20:51 IST: Fixed the masking dots on new and existing API key previews without changing credentials.
+- 2026-12-29 02:00 IST: Pushed latest PC work to GitHub main and deployed main to VM and Vercel production.

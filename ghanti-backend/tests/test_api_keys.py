@@ -44,7 +44,7 @@ def test_generate_persists_hash_only_tied_to_user_id():
     made = _generate(auth)
     key = made["key"]
     assert key.startswith("gh_") and made["status"] == "active"
-    assert made["masked_key"].startswith("gh_") and key not in made["masked_key"]
+    assert made["masked_key"] == key[:11] + "\u2022" * 4 + key[-4:]
     # Row is in the separate api_keys table, tied to the stable user id.
     user = db.get_user(email)
     assert user["id"] == db.user_id_for_email(email)
@@ -299,3 +299,11 @@ def test_regular_verified_user_can_run_text_test():
     })
     assert response.status_code == 200, response.text
     assert response.json()["trace"]
+
+
+def test_existing_misencoded_key_preview():
+    auth = _verified_user("old-preview@example.com")
+    broken = "gh_example" + "\u00e2\u20ac\u00a2" * 4 + "abcd"
+    db.create_api_key("old-preview@example.com", hashlib.sha256(b"preview").hexdigest(), broken)
+    rows = c.get("/api/api-keys", headers=auth).json()["keys"]
+    assert rows[0]["masked_key"] == "gh_example" + "\u2022" * 4 + "abcd"

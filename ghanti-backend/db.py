@@ -810,7 +810,7 @@ def _api_key_view(row):
     """Public shape of an api_keys row: masked key, never the hash."""
     item = dict(zip(API_KEY_COLUMNS, row))
     item.pop("key_hash", None)
-    item["masked_key"] = item.pop("key_prefix")
+    item["masked_key"] = item.pop("key_prefix").replace("\u00e2\u20ac\u00a2" * 4, "\u2022" * 4)
     item["status"] = "revoked" if item["revoked_at"] else "active"
     return item
 

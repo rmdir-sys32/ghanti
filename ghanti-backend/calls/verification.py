@@ -65,7 +65,7 @@ def create_agent_key(owner, label="Agent key"):
     plus a masked prefix for the dashboard list.
     """
     key = "gh_" + secrets.token_urlsafe(32)
-    masked = key[:11] + "â€¢â€¢â€¢â€¢" + key[-4:]
+    masked = key[:11] + "\u2022" * 4 + key[-4:]
     record = db.create_api_key(owner, key_hash(key), masked, label)
     return {"key": key, **record}
 
