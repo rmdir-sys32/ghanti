@@ -2,18 +2,34 @@ import os
 os.environ.setdefault("ADMIN_EMAIL", "admin@test.com,second@test.com")
 from fastapi.testclient import TestClient
 import app
-c=TestClient(app.app)
+from auth.logic import make_jwt
+import db
+test_owner = "verified@example.com"
+test_auth = {"Authorization":"Bearer "+make_jwt(test_owner)}
+c=TestClient(app.app, headers=test_auth)
+def seed_verified():
+    db.add_user(test_owner, "test-hash", "Tester")
+    db.save_verified_phone(test_owner, "Tester", "+919999999999")
+seed_verified()  # mocked verification: text test needs verified destination, no OTP call
+
 def test_health(): assert c.get("/health").json()["ok"]
 def test_signup_login():
-    c.post("/api/signup",json={"email":"a@b.com","password":"x"})
+    assert c.post("/api/signup",json={"email":"noname@b.com","password":"x"}).status_code==400
+    c.post("/api/signup",json={"name":"Asha","email":"a@b.com","password":"x"})
     r=c.post("/api/login",json={"email":"a@b.com","password":"x"})
     assert r.status_code==200 and r.json()["token"].count(".")==2
+    auth={"Authorization":"Bearer "+r.json()["token"]}
+    assert c.get("/api/settings",headers=auth).json()["owner_name"]=="Asha"  # signup name is display name
 def test_settings_and_call():
-    assert c.post("/api/settings",json={"owner_name":"Tabish","owner_phone_number":"+919999999999"}).status_code==200
-    r=c.post("/api/calls",json={"summary":"test","question":"ok?"})
-    assert r.status_code in (200,429)
+    user = {"Authorization":"Bearer "+make_jwt("unverified@example.com")}
+    assert c.post("/api/calls",json={"summary":"test"},headers=user).status_code==403
+    assert not c.get("/api/settings",headers=user).json()["owner_phone_set"]
+    import hashlib, re
+    fallback=c.get("/api/settings",headers=user).json()["owner_name"]
+    assert fallback=="User-"+hashlib.sha256(b"unverified@example.com").hexdigest()[-5:]
+    assert re.fullmatch(r"User-[0-9a-f]{5}", fallback)
 def _token(email):
-    c.post("/api/signup",json={"email":email,"password":"secret123"})
+    c.post("/api/signup",json={"name":"Test User","email":email,"password":"secret123"})
     return c.post("/api/login",json={"email":email,"password":"secret123"}).json()["token"]
 def test_waitlist():
     assert c.post("/api/waitlist",json={"email":"Wait@Test.com"}).json()["ok"]
@@ -23,7 +39,7 @@ def test_me_link_only_for_admin():
     admin=_token("admin@test.com"); other=_token("other@test.com")
     assert "link" in c.get("/api/me",headers={"Authorization":"Bearer "+admin}).json()
     assert "link" not in c.get("/api/me",headers={"Authorization":"Bearer "+other}).json()
-    assert c.get("/api/me").status_code==401
+    assert TestClient(app.app).get("/api/me").status_code==401
 def test_data_tables_hidden_from_normal_users():
     admin=_token("second@test.com"); other=_token("other@test.com")
     tables=c.get("/api/data/tables",headers={"Authorization":"Bearer "+admin}).json()
@@ -31,7 +47,7 @@ def test_data_tables_hidden_from_normal_users():
     rows=c.get("/api/data/tables/waitlist",headers={"Authorization":"Bearer "+admin}).json()["rows"]
     assert any(r["email"]=="wait@test.com" for r in rows)
     assert c.get("/api/data/tables",headers={"Authorization":"Bearer "+other}).status_code==404
-    assert c.get("/api/data/tables").status_code==401
+    assert TestClient(app.app).get("/api/data/tables").status_code==401
     assert c.get("/api/admin/me",headers={"Authorization":"Bearer "+admin}).status_code==404
 def test_simulate_text_conversation_tool_call():
     r=c.post("/api/simulate",json={"summary":"Login done","question":"Deploy now?","conversation":"You: What is in app.py?\nYou: Yes deploy it","coding_agent_answer":"FastAPI routes"})
@@ -47,34 +63,56 @@ def test_dashboard_hides_admin_and_has_logout():
     html=c.get("/ui/dashboard.html").text
     js=c.get("/ui/dashboard.js").text
     assert "admin" not in html.lower() and "console" not in html.lower()
-    assert 'id="logout">Logout' in html and "removeItem" in js
+    assert 'id="logout"' in html and "Logout" in html and "removeItem" in js
     assert c.get("/ui/console.html").status_code==200
-def test_demo_limit_counts_actual_calls_only():
-    before=c.get("/api/settings").json()["calls_used"]
+def test_calls_used_counts_actual_calls_only_no_limit():
+    settings=c.get("/api/settings").json()
+    assert "demo_call_limit" not in settings
+    before=settings["calls_used"]
     c.post("/api/sample-call")
     c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"})
     assert c.get("/api/settings").json()["calls_used"]==before
-def test_dev_prod_database_swap_same_schema():
-    import importlib, os, sqlite3
-    import config, db
-    assert c.get("/health").json()["env"] in ("dev","prod")
-    paths={}
-    for env in ("dev","prod"):
-        os.environ["GHANTI_ENV"]=env; os.environ.pop("GHANTI_DB_PATH",None)
-        importlib.reload(config); paths[env]=config.DATABASE_PATH
-        assert paths[env].name==f"ghanti-{env}.db"
-    assert paths["dev"]!=paths["prod"]
-    schemas=[]
-    for path in paths.values():
-        conn=sqlite3.connect(path); db._open_database.__globals__["DATABASE_PATH"]=path
-        # create schema in this file via a fresh connection using db DDL path
-        conn.close()
-    # both files get identical tables when opened through db module
-    for env,path in paths.items():
-        os.environ["GHANTI_ENV"]=env; importlib.reload(config); importlib.reload(db)
-        names={t["name"] for t in db.tables()}; schemas.append(names)
-    assert schemas[0]==schemas[1]>={"calls","users","waitlist","kv"}
-    os.environ["GHANTI_ENV"]="dev"; importlib.reload(config); importlib.reload(db)
+
+def test_no_demo_limit_many_mocked_calls():
+    # More than the old 7-call cap, Sarvam mocked: none blocked.
+    from calls import logic
+    seed_verified()
+    dials=[]
+    async def fake_place(call, owner_name):
+        dials.append(call["id"])
+        return {"attempt_id":f"attempt-no-limit-{len(dials)}"}
+    original=logic.place_sarvam_call; logic.place_sarvam_call=fake_place
+    try:
+        before=c.get("/api/settings").json()["calls_used"]
+        for i in range(10):
+            r=c.post("/api/calls",json={"summary":f"mocked {i}","question":"ok?","source":"ui"})
+            assert r.status_code==200, r.text
+            d=r.json()
+            assert "demo_limit_checked" not in [t["step"] for t in d["trace"]]
+            # Complete it so the one-active-call guard clears.
+            c.post("/webhook/sarvam",json={"attempt_id":d["attempt_id"],"status":"completed","duration":"1","final_agent_variables":{"user_response":"Yes"},"interaction_transcript":[]})
+        assert len(dials)==10
+        assert c.get("/api/settings").json()["calls_used"]==before+10
+    finally:
+        logic.place_sarvam_call=original
+def test_neon_only_dev_prod_branches():
+    # Neon only: health says env label + neon-postgres, no SQLite file.
+    health = c.get("/health").json()
+    assert health["env"] in ("dev", "prod") and health["db"] == "neon-postgres"
+    assert health["build"] == "2026-12-28-chatgpt-oauth"
+    import config
+    assert config.DATABASE_LABEL == "neon-postgres"
+    assert not hasattr(config, "DATABASE_PATH")
+    # Missing DATABASE_URL = clear startup error, no fallback.
+    import subprocess, sys
+    env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+    env["GHANTI_ENV"] = "dev"
+    run = subprocess.run([sys.executable, "-c", "import config"],
+                         capture_output=True, text=True, env=env,
+                         cwd=str(config.ROOT))
+    assert run.returncode != 0
+    assert "DATABASE_URL is required" in run.stderr
+    assert "Neon production branch" in run.stderr
 def test_dotenv_file_is_loaded():
     # GHANTI_ENV in ghanti-backend/.env must actually take effect:
     # config._load_dotenv_file reads KEY=value lines, real env wins.
@@ -100,13 +138,14 @@ def test_real_call_path_trace_with_mocked_sarvam(monkeypatch=None):
     from calls import logic
     async def fake_place(call, owner_name):
         return {"attempt_id":"attempt-test-1"}
+    seed_verified()
     original=logic.place_sarvam_call; logic.place_sarvam_call=fake_place
     try:
         before=c.get("/api/settings").json()["calls_used"]
         d=c.post("/api/calls",json={"summary":"mocked real path","question":"ok?","source":"ui"}).json()
         steps=[t["step"] for t in d["trace"]]
-        assert steps==["trigger_received","demo_limit_checked","call_record_saved","sarvam_outbound_request","sarvam_outbound_response","call_record_updated"], steps
-        assert "attempt-test-1" in d["trace"][4]["detail"]
+        assert steps==["trigger_received","call_record_saved","sarvam_outbound_request","sarvam_outbound_response","call_record_updated"], steps
+        assert "attempt-test-1" in d["trace"][3]["detail"]
         assert "+919999999999" not in " ".join(t["detail"] for t in d["trace"])  # phone masked
         # Actual placed call counts (+1); sample/simulate after it do not
         assert c.get("/api/settings").json()["calls_used"]==before+1
@@ -121,10 +160,10 @@ def test_real_call_path_trace_with_mocked_sarvam(monkeypatch=None):
     finally:
         logic.place_sarvam_call=original
 def test_dashboard_shows_saved_trace():
-    # Single source: dashboard.js only, no inline duplicate script in html
+    # dashboard.js + Driver.js vendor + inline tour script only
     html=c.get("/ui/dashboard.html").text
     js=c.get("/ui/dashboard.js").text
-    assert html.count("<script")==1 and "Trace" in js and "Saved in DB" in js and "c.trace" in js
+    assert html.count("<script")==4 and "Trace" in js and "Saved in DB" in js and "c.trace" in js
 def test_sample_and_simulate_report_saved_db():
     # User must see which DB file got the row (dev vs prod confusion)
     health=c.get("/health").json()
@@ -138,9 +177,10 @@ def test_sample_and_simulate_report_saved_db():
     assert "setInterval" not in console and "refreshTables" in console
 def test_no_second_call_or_test_while_one_running():
     # While a call/test is running, sample/simulate/call all get 409.
+    seed_verified()
     import time, db
     from calls.logic import load_calls, save_call
-    active={"id":"active-test-1","created_at":int(time.time()),"status":"calling","summary":"running","question":"ok?","agent_name":"coding agent","source":"ui","context":"","phone_number":"","attempt_id":"a1","user_response":"","transcript":[],"error":"","duration":""}
+    active={"id":"active-test-1","owner_email":test_owner,"created_at":int(time.time()),"status":"calling","summary":"running","question":"ok?","agent_name":"coding agent","source":"ui","context":"","phone_number":"","attempt_id":"a1","user_response":"","transcript":[],"error":"","duration":""}
     save_call(active)
     try:
         for path,body in [("/api/sample-call",None),("/api/simulate",{"summary":"x","question":"y?","conversation":"You: yes"}),("/api/calls",{"summary":"x","question":"y?"})]:
@@ -155,10 +195,10 @@ def test_no_second_call_or_test_while_one_running():
     assert 'id="callBtn"' in html and 'id="simBtn"' in html and "Running..." in js and "syncRunButtons" in js
 
 def test_no_jerry_rigs_left_in_touched_flow():
-    import db, sqlite3
-    conn=sqlite3.connect(db.DATABASE_PATH)
-    cols=[r[1] for r in conn.execute("PRAGMA table_info(calls)")]
-    tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    import db
+    conn=db._open_database()
+    cols=db._column_names(conn, "calls")
+    tables=set(db._table_names(conn))
     conn.close()
     assert "event" not in cols and "pending_questions" in tables
     assert not hasattr(db,"save_calls")
@@ -174,7 +214,7 @@ def test_no_jerry_rigs_left_in_touched_flow():
     assert len(d["call_id"])==32  # full uuid hex, not shortened
 def test_remote_mcp_tools_list():
     # Remote MCP over streamable HTTP: initialize + tools/list, no clone.
-    headers={"Accept":"application/json, text/event-stream"}
+    headers={**test_auth,"Accept":"application/json, text/event-stream"}
     with TestClient(app.app) as client:
         r=client.post("/mcp/",json={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}},headers=headers)
         assert r.status_code==200 and "ghanti" in r.text
@@ -249,8 +289,7 @@ def test_sarvam_payload_and_422_detail(monkeypatch=None):
 
 
 def test_neon_postgres_sql_translation():
-    # DATABASE_URL switches db.py to Neon Postgres; the wrapper must
-    # translate SQLite-isms so the same SQL runs on both databases.
+    # Neon Postgres only; the wrapper translates shorthand SQL forms.
     import db
     t = db._PostgresConnection._translate
     assert t("SELECT * FROM calls WHERE id=?") == "SELECT * FROM calls WHERE id=%s"
@@ -261,3 +300,126 @@ def test_neon_postgres_sql_translation():
     assert "ON CONFLICT (email) DO NOTHING" in t(
         "INSERT OR IGNORE INTO users VALUES (?,?,?)")
     assert "ON CONFLICT (k) DO UPDATE" in t("INSERT OR REPLACE INTO kv VALUES (?,?)")
+
+def test_text_test_requires_verified_destination_no_call():
+    # Unverified: clear 403, no record, no call placed.
+    unverified = {"Authorization":"Bearer "+make_jwt("unverified-text@example.com")}
+    before = c.get("/api/settings").json()["calls_used"]
+    calls_before = len(c.get("/api/calls").json())
+    r = c.post("/api/simulate", json={"summary":"x","question":"y?","conversation":"You: yes"}, headers=unverified)
+    assert r.status_code == 403 and "Verify your phone in Settings" in r.json()["detail"]
+    # Destination override is rejected even for a verified owner.
+    r = c.post("/api/simulate", json={"summary":"x","question":"y?","conversation":"You: yes","phone_number":"+919000000000"})
+    assert r.status_code == 403
+    # No identity at all: 401, same as other authenticated routes.
+    assert TestClient(app.app).post("/api/simulate", json={"summary":"x"}).status_code == 401
+    assert len(c.get("/api/calls").json()) == calls_before
+    # Verified (mocked OTP, seed_verified): works, actual-call count unchanged.
+    d = c.post("/api/simulate", json={"summary":"x","question":"y?","conversation":"You: yes"}).json()
+    assert d["ok"] and "verified destination ***9999" in d["trace"][0]["detail"]
+    assert c.get("/api/settings").json()["calls_used"] == before
+
+def test_call_log_isolated_per_user():
+    # Every user sees only their own log: list, detail, delete, answer.
+    import db
+    from fastapi import HTTPException
+    alice = {"Authorization":"Bearer "+make_jwt("alice-log@example.com")}
+    bob = {"Authorization":"Bearer "+make_jwt("bob-log@example.com")}
+    db.add_user("alice-log@example.com", "test-hash", "Alice")
+    db.add_user("bob-log@example.com", "test-hash", "Bob")
+    db.save_verified_phone("alice-log@example.com", "Alice", "+919111111111")
+    db.save_verified_phone("bob-log@example.com", "Bob", "+919222222222")
+    a = c.post("/api/sample-call", headers=alice).json()
+    b = c.post("/api/simulate", json={"summary":"bob only","question":"ok?","conversation":"You: yes"}, headers=bob).json()
+    assert a["owner_email"] == "alice-log@example.com"
+    alice_ids = [x["id"] for x in c.get("/api/calls", headers=alice).json()]
+    bob_ids = [x["id"] for x in c.get("/api/calls", headers=bob).json()]
+    assert a["id"] in alice_ids and b["call_id"] not in alice_ids
+    assert b["call_id"] in bob_ids and a["id"] not in bob_ids
+    # Other user's call: detail and delete are 404, row untouched.
+    assert c.get("/api/calls/"+a["id"], headers=bob).status_code == 404
+    assert c.delete("/api/calls/"+a["id"], headers=bob).status_code == 404
+    assert c.get("/api/calls/"+a["id"], headers=alice).status_code == 200
+    # No identity at all: 401 everywhere.
+    anon = TestClient(app.app)
+    assert anon.get("/api/calls").status_code == 401
+    assert anon.get("/api/calls/"+a["id"]).status_code == 401
+    assert anon.delete("/api/calls/"+a["id"]).status_code == 401
+    assert anon.post("/api/sample-call").status_code == 401
+    # Answer: Bob cannot answer Alice's pending question, Alice can.
+    db.set_pending_question(a["id"], "alice question?")
+    assert c.post("/api/answer", json={"answer":"bob","call_id":a["id"]}, headers=bob).status_code == 404
+    assert c.post("/api/answer", json={"answer":"alice","call_id":a["id"]}, headers=alice).status_code == 200
+    # Remote MCP tools enforce the connected owner the same way.
+    import remote_mcp
+    from calls.verification import mcp_owner
+    token = mcp_owner.set("bob-log@example.com")
+    try:
+        try:
+            remote_mcp.get_call_result(a["id"]); assert False
+        except HTTPException as e:
+            assert e.status_code == 404
+        assert remote_mcp.get_call_result(b["call_id"])["owner_email"] == "bob-log@example.com"
+    finally:
+        mcp_owner.reset(token)
+    # Local MCP sends the personal key as Bearer identity.
+    import config
+    local_mcp = (config.ROOT/"mcp"/"server.py").read_text()
+    assert "GHANTI_PERSONAL_KEY" in local_mcp and "Bearer " in local_mcp
+    # Settings shows who is signed in; dashboard renders it read-only.
+    assert c.get("/api/settings", headers=alice).json()["email"] == "alice-log@example.com"
+    html = c.get("/ui/dashboard.html").text; js = c.get("/ui/dashboard.js").text
+    assert 'id="signedInAs"' in html and "Signed in as " in html and "Signed in as " in js
+    assert "method:'DELETE',headers:{Authorization" in js  # delete sends token
+    # Legacy ownerless row: backfilled to first configured admin at
+    # startup migration, hidden from normal users, console sees all.
+    import time as _time
+    legacy = {"id":"legacy-isolation-1","created_at":int(_time.time()),"status":"completed",
+              "summary":"legacy","question":"","agent_name":"coding agent","source":"mcp",
+              "context":"","phone_number":"","attempt_id":"","user_response":"yes",
+              "transcript":[],"error":"","duration":""}
+    db.save_call(legacy)
+    db._migrations_done = False; db.init_database()  # simulate restart
+    assert "legacy-isolation-1" not in [x["id"] for x in c.get("/api/calls", headers=alice).json()]
+    admin = {"Authorization":"Bearer "+make_jwt("admin@test.com")}
+    admin_ids = [x["id"] for x in c.get("/api/calls", headers=admin).json()]
+    assert "legacy-isolation-1" in admin_ids and a["id"] not in admin_ids  # own log only
+    rows = c.get("/api/data/tables/calls", headers=admin).json()["rows"]
+    row_ids = {r["id"] for r in rows}
+    assert {"legacy-isolation-1", a["id"], b["call_id"]} <= row_ids  # console sees all
+    assert [r for r in rows if r["id"]=="legacy-isolation-1"][0]["owner_email"] == "admin@test.com"
+    assert c.delete("/api/calls/legacy-isolation-1", headers=admin).status_code == 200
+    assert c.delete("/api/calls/"+a["id"], headers=alice).status_code == 200
+
+
+def test_login_signup_relative_api_no_localhost_and_cors():
+    """Other people must be able to login: no localhost API base.
+
+    Login page posts to relative /api/login|signup (same origin),
+    shows Logging in... loader, and a failed fetch shows a clear error
+    instead of hanging pending. CORS allows the public waitlist
+    origin; signup+login work with a non-localhost Origin header.
+    """
+    html = c.get("/ui/login.html").text
+    assert 'const API=""' in html
+    assert "http://localhost" not in html and "127.0.0.1" not in html
+    assert "Logging in..." in html and "Creating account..." in html and "Could not reach the server" in html
+    assert "AbortController" in html  # timeout, never pending forever
+    for page in ("dashboard.html", "dashboard.js", "index.html", "landing.html"):
+        assert "http://localhost" not in c.get("/ui/" + page).text
+    origin = {"Origin": "https://tryghanti.vercel.app"}
+    pre = c.options("/api/login", headers={**origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type"})
+    assert pre.status_code == 200
+    assert pre.headers.get("access-control-allow-origin") == "https://tryghanti.vercel.app"
+    email = "remote-login@example.com"
+    r = c.post("/api/signup", headers=origin,
+               json={"name": "Remote User", "email": email, "password": "secret123"})
+    assert r.status_code == 200 and r.json()["token"]
+    r = c.post("/api/login", headers=origin,
+               json={"email": email, "password": "secret123"})
+    assert r.status_code == 200 and r.json()["token"]
+    r = c.post("/api/login", headers=origin,
+               json={"email": email, "password": "wrong-password"})
+    assert r.status_code == 401 and r.json()["detail"]

@@ -40,15 +40,20 @@ def make_jwt(email):
     return f"{header}.{payload}.{signature}"
 
 
-def signup(email, password):
-    """Register a new user and return a login token.
+def signup(email, password, name=""):
+    """Register a new user with their name and return a login token.
 
     Only a SHA-256 hash of the password is stored, never the password.
+    The name is the per-user display/user_name; Settings can update it
+    later through phone verification.
     """
+    name = (name or "").strip()
+    if not name:
+        raise HTTPException(400, "Enter your name.")
     if store.get_user(email):
         raise HTTPException(400, "already registered")
     token = make_jwt(email)
-    store.add_user(email, hashlib.sha256(password.encode()).hexdigest())
+    store.add_user(email, hashlib.sha256(password.encode()).hexdigest(), name)
     return {"token": token}
 
 

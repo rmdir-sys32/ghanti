@@ -12,7 +12,7 @@ Where the code lives (Django-style feature folders):
 - calls/        one call end to end: routes, logic, sarvam, ask/simulate
 - auth/         signup/login routes + logic
 - admin/        waitlist + hidden super-admin routes
-- db.py         SQLite storage, schemas.py request shapes, config.py env
+- db.py         Neon Postgres storage, schemas.py request shapes, config.py env
 - Views are the ghanti-ui HTML pages, served at /ui.
 
 Until the Sarvam env vars are set, calls run in dry-run mode: the full
@@ -22,43 +22,86 @@ flow is tested but no real phone call is made and no credits are spent.
 from contextlib import asynccontextmanager
 
 import config
+import db
 import remote_mcp
 from admin import routes as admin_routes
+from auth import oauth as oauth_routes
 from auth import routes as auth_routes
 from calls import routes as call_routes
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 
 @asynccontextmanager
 async def lifespan(app):
-    """Run the remote MCP session manager for the app's lifetime."""
+    """Migrate once at startup, then run the MCP session manager."""
+    db.init_database()
     async with remote_mcp.mcp.session_manager.run():
         yield
 
 
 app = FastAPI(title="Ghanti Core", lifespan=lifespan)
 
+# Login/signup pages use relative API URLs (same origin, works for
+# anyone). CORS only for the public waitlist origin + local dev, so
+# a page served from tryghanti.vercel.app can also reach this API.
+# Never localhost in production links: PUBLIC_BASE_URL on the VM is
+# https://ghanti.pi4labs.xyz (localhost default is local dev only).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://ghanti.pi4labs.xyz",
+        # Stable Cloudflare Tunnel to the local PC backend
+        # (docs/tunnel-local-test.md), replacing ngrok for stranger tests.
+        "https://ghanti-dev.pi4labs.xyz",
+        "https://tryghanti.vercel.app",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ],
+    # Tunnel origins for local stranger testing (docs/tunnel-local-test.md):
+    # ngrok + Cloudflare quick tunnels. The dashboard itself uses relative
+    # URLs, so this only matters if a page on another origin calls this
+    # API through the tunnel.
+    allow_origin_regex=r"https://[a-z0-9-]+\.(ngrok(-free)?\.(app|io)|trycloudflare\.com)",
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+)
+
 
 @app.middleware("http")
 async def require_mcp_api_key(request: Request, call_next):
-    """Guard /mcp with GHANTI_API_KEY when one is configured.
+    """Guard /mcp with the caller's personal agent key (or JWT).
 
-    Accepts X-API-Key or Authorization: Bearer <key>, so Codex can
-    send it either way. No key configured = open (local dev only).
+    Accepts Authorization: Bearer <gh_ key> (Codex
+    bearer_token_env_var) or X-API-Key: <gh_ key>. The key is
+    validated in api_keys on every request, so a deleted/revoked
+    key gets 401 on the very next MCP request. No key = 401.
     """
-    if request.url.path.startswith("/mcp") and config.GHANTI_API_KEY:
-        sent = request.headers.get("x-api-key", "")
-        if not sent and request.headers.get("authorization", "").startswith("Bearer "):
-            sent = request.headers["authorization"][7:]
-        if sent != config.GHANTI_API_KEY:
-            return JSONResponse({"error": "bad api key"}, status_code=401)
+    if request.url.path.rstrip("/") == "/mcp":
+        from calls import verification
+        from fastapi import HTTPException
+        try:
+            owner = verification.identity(request.headers.get("authorization") or request.headers.get("x-api-key", ""), allow_oauth=True)
+        except HTTPException:
+            metadata = oauth_routes.issuer() + "/.well-known/oauth-protected-resource"
+            return JSONResponse(
+                {"error": "Connect with OAuth or your personal agent key."},
+                status_code=401,
+                headers={"WWW-Authenticate":
+                         f'Bearer resource_metadata="{metadata}", scope="ghanti.call"'})
+        token = verification.mcp_owner.set(owner)
+        try:
+            return await call_next(request)
+        finally:
+            verification.mcp_owner.reset(token)
     return await call_next(request)
 
 # Each feature folder owns its routes; see the docstring in each file.
 app.include_router(call_routes.router)
 app.include_router(auth_routes.router)
+app.include_router(oauth_routes.router)
 app.include_router(admin_routes.router)
 
 
@@ -69,12 +112,29 @@ def health_check():
     dry_run=True means Sarvam is not configured yet, so trigger requests
     are recorded but no phone actually rings.
     """
+    from calls import sarvam
+    missing = sarvam.missing_config()
     return {
         "ok": True,
-        "dry_run": not bool(config.SARVAM_API_KEY and config.SARVAM_APP_ID),
+        # Build marker: proves which code the running process loaded.
+        # Absent/older value on /health = stale backend, restart it.
+        "build": "2026-12-28-chatgpt-oauth",
+        "dry_run": bool(missing),
+        # Names only, never values: absent/empty means real calls ring.
+        "sarvam_missing": missing,
+        # True only for a Voice Agents workspace key (sk_samvaad_...).
+        # A core Sarvam sk_ key gets 401 from the outbound API.
+        "sarvam_key_is_voice_agents": config.SARVAM_API_KEY.startswith("sk_samvaad_"),
         "env": config.GHANTI_ENV,
         "db": config.DATABASE_LABEL,
     }
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon():
+    """Ghanti logo as favicon (browsers ask for /favicon.ico)."""
+    return FileResponse(config.UI / "logo.svg", media_type="image/svg+xml")
 
 
 # Remote MCP for coding agents: https://ghanti.pi4labs.xyz/mcp

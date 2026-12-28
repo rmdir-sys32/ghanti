@@ -11,17 +11,18 @@ import time
 import uuid
 
 import config
+from calls import verification
 import db as store
 from fastapi import HTTPException
 
 from calls.sarvam import place_sarvam_call
 
 def actual_calls_used():
-    """Count only real phone calls actually placed via Sarvam.
+    """Count real project calls actually placed via Sarvam.
 
-    Sample transcripts, text simulations, dry-runs and calls that failed
-    before dialling have no Sarvam attempt_id, so they never count
-    toward the demo limit.
+    Display/trace count only; it never blocks a call. Sample
+    transcripts, text simulations, dry-runs and calls that failed
+    before dialling have no Sarvam attempt_id, so they do not count.
     """
     return sum(
         1
@@ -37,40 +38,40 @@ def actual_calls_used():
 ACTIVE_CALL_TIMEOUTS = {"calling": 300, "pending": 300, "simulated": 90}
 
 
-def ensure_no_active_call():
-    """Raise HTTP 409 if a call or text test is already running."""
+def ensure_no_active_call(owner=None):
+    """Raise HTTP 409 if this owner already has a call/test running.
+
+    Per owner, not global: one user's live call must never block
+    another user's call (owner isolation). Without an owner it
+    checks every call (legacy/internal callers only).
+    """
     now = time.time()
-    for call in load_calls():
+    for call in load_calls(owner):
         timeout = ACTIVE_CALL_TIMEOUTS.get(call.get("status", ""))
         if timeout and now - (call.get("created_at") or 0) < timeout:
+            # No call_id here: the running call may be another user's.
             raise HTTPException(
                 409,
-                "A call/test is already running "
-                f"(call_id={call['id']}, status={call['status']}). "
+                "A call/test is already running. "
                 "Wait for it to finish, then try again.",
             )
 
 
-def load_calls():
-    """Return all saved calls, newest first."""
-    return store.load_calls()
+def load_calls(owner=None):
+    """Saved calls newest first; with owner, only that user's calls."""
+    return store.load_calls(owner)
+
+
+def list_calls(owner):
+    """One user's call log. Identity required, never the whole table."""
+    if not owner:
+        raise HTTPException(401, "login required")
+    return store.load_calls(owner)
 
 
 def save_call(call):
     """Insert or update one call record."""
     store.save_call(call)
-
-
-def load_settings():
-    """Return owner settings, falling back to the values from config. store is the database"""
-    return store.get(
-        "settings",
-        {
-            "owner_name": config.OWNER_NAME,
-            "owner_phone_number": config.OWNER_PHONE_NUMBER,
-        },
-    )
-
 
 
 def check_key(key: str):
@@ -84,27 +85,25 @@ def _masked_phone(phone_number):
     return "***" + phone_number[-4:] if phone_number else "(none)"
 
 
-async def trigger_call(call_request, x_api_key):
+async def trigger_call(call_request, owner):
     """Place a call to the owner and save its record + real trace.
 
     Every step that actually runs appends a trace row in the DB as it
-    happens: trigger received, demo-limit check, record saved, Sarvam
+    happens: trigger received, record saved, Sarvam
     outbound request, Sarvam response/error. Nothing else can block
     the call. Even if Sarvam fails, the record is saved as "failed".
-    Only a real Sarvam call placed (attempt_id, not dry-run) counts
-    toward the demo limit.
+    There is no demo/call limit: the actual-call count is trace and
+    settings information only, never a blocker.
     """
-    check_key(x_api_key)
-    ensure_no_active_call()
-    settings = load_settings()
-    phone_number = (
-        call_request.phone_number
-        or settings.get("owner_phone_number")
-        or config.OWNER_PHONE_NUMBER
-    )
+    settings = verification.profile(owner)
+    phone_number = settings.get("owner_phone_number")
+    if not phone_number or call_request.phone_number and call_request.phone_number != phone_number:
+        raise HTTPException(403, "Verify your phone in Settings first. Unverified numbers cannot receive project calls.")
+    ensure_no_active_call(owner)
     # Text fields are stored and sent in full, never silently cut.
     call = {
         "id": uuid.uuid4().hex,
+        "owner_email": (owner or "").strip().lower(),
         "created_at": int(time.time()),
         "status": "calling",
         "summary": call_request.summary,
@@ -126,25 +125,12 @@ async def trigger_call(call_request, x_api_key):
         f"summary={call['summary']!r} question={call['question']!r} "
         f"context_chars={len(call['context'])} phone={_masked_phone(phone_number)}",
     )
-    used = actual_calls_used()
-    store.add_trace(
-        call["id"],
-        "demo_limit_checked",
-        f"actual_calls_used={used} limit={config.DEMO_CALL_LIMIT} "
-        "(only real Sarvam calls count)",
-    )
     if not phone_number:
         call["status"] = "failed"
         call["error"] = "set owner phone number first"
         save_call(call)
-        store.add_trace(call["id"], "error", call["error"] + "; no call placed, not counted")
+        store.add_trace(call["id"], "error", call["error"] + "; no call placed")
         raise HTTPException(400, "set owner phone number first")
-    if config.DEMO_CALL_LIMIT and used >= config.DEMO_CALL_LIMIT:
-        call["status"] = "failed"
-        call["error"] = f"demo limit reached: {config.DEMO_CALL_LIMIT} calls"
-        save_call(call)
-        store.add_trace(call["id"], "error", call["error"] + "; no call placed, not counted")
-        raise HTTPException(429, call["error"])
     # Save before dialling, so the record + trace exist during the call
     # and the Sarvam webhook can always find it.
     save_call(call)
@@ -159,7 +145,7 @@ async def trigger_call(call_request, x_api_key):
     )
     try:
         sarvam_result_data = await place_sarvam_call(
-            call, settings.get("owner_name") or ""
+            call, verification.display_name(owner)
         )
         call["attempt_id"] = sarvam_result_data.get("attempt_id", "")
         if sarvam_result_data.get("dry_run"):
@@ -169,7 +155,7 @@ async def trigger_call(call_request, x_api_key):
             "sarvam_outbound_response",
             f"attempt_id={call['attempt_id']} dry_run={bool(sarvam_result_data.get('dry_run'))} "
             f"status={call['status']}"
-            + ("; no real call placed, not counted" if call["status"] == "dry_run" else "; real call placed, counts toward demo limit"),
+            + ("; no real call placed" if call["status"] == "dry_run" else "; real call placed"),
         )
     except Exception as error:
         call["status"] = "failed"
@@ -177,7 +163,7 @@ async def trigger_call(call_request, x_api_key):
         store.add_trace(
             call["id"],
             "sarvam_outbound_error",
-            f"{error}; failed before/at dial, not counted unless attempt_id was returned",
+            f"{error}; failed before/at dial",
         )
     save_call(call)
     store.add_trace(
@@ -197,6 +183,8 @@ def sarvam_result(webhook_body):
     """
     webhook_metadata = (webhook_body.get("webhook_config") or {}).get("metadata") or {}
     call_id = webhook_metadata.get("ghanti_call_id", "")
+    if str(call_id).startswith("otp-"):
+        return {"ok": True}
     calls = load_calls()
     matched = None
     for call in calls:
@@ -230,14 +218,17 @@ def sarvam_result(webhook_body):
     return {"ok": True}
 
 
-def get_call(call_id):
-    """Return one call by id, including a fresh pending question if any.
+def get_call(call_id, owner):
+    """Return one of the owner's calls by id, plus fresh pending question.
 
-    The coding agent polls this while waiting. If the owner just asked a
-    question mid-call (less than 60 seconds ago) and it has no answer yet,
-    the question is attached so the agent can answer it on the same call.
+    Another user's call is a 404, same as a missing one. The coding
+    agent polls this while waiting. If the owner just asked a
+    question mid-call (less than 60 seconds ago) and it has no answer
+    yet, the question is attached so the agent can answer it live.
     """
-    for call in load_calls():
+    if not owner:
+        raise HTTPException(401, "login required")
+    for call in load_calls(owner):
         if call["id"] == call_id:
             pending = store.get_pending_question(call_id)
             if pending and not pending["answer"] and time.time() - pending["created_at"] < 60:
@@ -246,53 +237,53 @@ def get_call(call_id):
     raise HTTPException(404, "call not found")
 
 
-def delete_call(call_id, x_api_key):
-    """Delete one call log entry with its trace and pending question.
+def delete_call(call_id, owner):
+    """Delete one of the owner's call log entries, trace and pending.
 
-    Same API-key guard as creating a call: checked only if a key is
-    configured. Missing call is a 404, not a silent success.
+    Identity required; another user's call and a missing call are
+    both 404, never a silent success.
     """
-    check_key(x_api_key)
-    if not store.delete_call(call_id):
+    if not owner:
+        raise HTTPException(401, "login required")
+    if not store.delete_call(call_id, owner):
         raise HTTPException(404, "call not found")
     return {"ok": True, "deleted": call_id}
 
 
-def settings_view():
+def settings_view(owner):
     """Return settings for the dashboard, with the phone number masked."""
-    settings = load_settings()
-    phone_number = settings.get("owner_phone_number", "")
+    # One Neon connection (db.settings_snapshot), not profile +
+    # display_name + counter + all calls on separate connections.
+    snapshot = store.settings_snapshot(owner)
+    phone_number = snapshot["phone_number"]
     return {
-        "owner_name": settings.get("owner_name", ""),
+        # Who is signed in (Settings shows this read-only).
+        "email": owner or "",
+        # Saved name, else User-<last5> fallback.
+        "owner_name": snapshot["name"] or verification.fallback_username(owner),
         "owner_phone_set": bool(phone_number),
         # Only the last 4 digits are shown, never the full number.
         "owner_phone_masked": ("***" + phone_number[-4:]) if phone_number else "",
-        "demo_call_limit": config.DEMO_CALL_LIMIT,
-        "calls_used": actual_calls_used(),  # actual Sarvam calls only
+        # Lets the dashboard/user spot a stale backend process: old code
+        # has no master-code path and this field is absent entirely.
+        "master_verification": bool(config.MASTER_VERIFICATION_HASH),
+        # Same stale-backend tell for the API keys routes: a backend
+        # started before them 404s POST /api/api-keys and lacks this.
+        "api_keys": True,
+        # Actual placed project calls, display only; no limit.
+        "calls_used": snapshot["calls_used"],
         "env": config.GHANTI_ENV,
     }
 
 
-def set_settings(settings_request):
-    """Validate and save the owner's name and phone number."""
-    phone_number = settings_request.owner_phone_number.strip().replace(" ", "")
-    if not phone_number.startswith("+") or len(phone_number) < 11:
-        raise HTTPException(400, "use E.164 format, e.g. +91XXXXXXXXXX")
-    store.set(
-        "settings",
-        {
-            "owner_name": settings_request.owner_name.strip(),
-            "owner_phone_number": phone_number,
-        },
-    )
-    return settings_view()
-
-
-def sample_call():
-    """Save a fake completed call so the dashboard has something to show."""
-    ensure_no_active_call()
+def sample_call(owner):
+    """Save a fake completed call in the signed-in user's own log."""
+    if not owner:
+        raise HTTPException(401, "login required")
+    ensure_no_active_call(owner)
     call = {
         "id": uuid.uuid4().hex,
+        "owner_email": owner.strip().lower(),
         "agent_name": "coding agent",
         "summary": "MVP working, login and dashboard added",
         "question": "Should I deploy now?",
@@ -310,6 +301,6 @@ def sample_call():
     store.add_trace(
         call["id"],
         "sample_record_saved",
-        "hardcoded sample transcript saved; no real call placed, not counted",
+        "hardcoded sample transcript saved; no real call placed",
     )
     return {**call, "trace": store.load_trace(call["id"]), "env": config.GHANTI_ENV, "db": config.DATABASE_LABEL}

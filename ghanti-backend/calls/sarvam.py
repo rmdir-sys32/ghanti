@@ -12,19 +12,32 @@ import httpx
 import config
 
 
+def missing_config():
+    """Names of Sarvam env vars still needed for a real call.
+
+    Names only, never values, so callers can show exactly what the
+    owner must set in ghanti-backend/.env. PUBLIC_BASE_URL counts as
+    missing unless it is a public https URL: Sarvam rejects a
+    localhost webhook with 422, and through ngrok it must be the
+    https ngrok URL, not http://localhost:8000.
+    """
+    required = {
+        "SARVAM_API_KEY": config.SARVAM_API_KEY,
+        "SARVAM_ORG_ID": config.SARVAM_ORG_ID,
+        "SARVAM_WORKSPACE_ID": config.SARVAM_WORKSPACE_ID,
+        "SARVAM_APP_ID": config.SARVAM_APP_ID,
+        "SARVAM_CONNECTION_ID": config.SARVAM_CONNECTION_ID,
+        "AGENT_PHONE_NUMBER": config.AGENT_PHONE_NUMBER,
+    }
+    missing = [name for name, value in required.items() if not value]
+    if not config.PUBLIC_BASE_URL.startswith("https://"):
+        missing.append("PUBLIC_BASE_URL (public https, e.g. the ngrok URL)")
+    return missing
+
+
 def _sarvam_is_configured():
     """True only when every Sarvam env var needed for a real call is set."""
-    return bool(
-        config.SARVAM_API_KEY
-        and config.SARVAM_ORG_ID
-        and config.SARVAM_WORKSPACE_ID
-        and config.SARVAM_APP_ID
-        and config.SARVAM_CONNECTION_ID
-        and config.AGENT_PHONE_NUMBER
-        # Sarvam rejects a localhost webhook URL with 422; only a public
-        # https base URL can receive the call-result webhook.
-        and config.PUBLIC_BASE_URL.startswith("https://")
-    )
+    return not missing_config()
 
 
 async def place_sarvam_call(call: dict, owner_name: str) -> dict:

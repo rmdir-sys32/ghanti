@@ -45,7 +45,6 @@ code{background:rgba(0,0,0,.05);padding:2px 8px;border-radius:6px}
 
   <div class="card">
     <span class="badge">TEST A CALL</span>
-    <p class="status" id="limitMsg" style="margin:6px 0"></p>
     <input id="summary" placeholder="Summary, e.g. Coding agent finished. Approve deploy?">
     <input id="question" placeholder="Question (optional)">
     <button onclick="trigger()">Ring me</button>
@@ -86,7 +85,6 @@ async function loadSettings(){
   const s=await (await fetch('/api/settings')).json();
   document.getElementById('ownerName').value=s.owner_name||'';
   document.getElementById('ownerMsg').textContent=s.owner_phone_set?'Phone saved: '+s.owner_phone_masked:'No phone saved yet';
-  document.getElementById('limitMsg').textContent='Demo limit: '+s.calls_used+' / '+s.demo_call_limit+' calls used';
 }
 async function saveOwner(){
   const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},

@@ -6,7 +6,7 @@ Use Sarvam's built-in testing. Do not build our own simulator.
 - Sarvam Voice Agents -> Ghanti agent -> Canvas -> **test agent** (top right)
   - **Chat**: text chat, no call, no credits for telephony. Main daily test.
   - **Voice**: browser mic voice chat, no phone call.
-  - **Phone**: real call. Only final check, counts toward demo limit.
+  - **Phone**: real call. Only final check.
   - Setup: set test variables user_name, agent_name, summary, question, context.
   - Clock icon: test history of past sessions.
 - Canvas -> **Tests** tab: simulated user conversations + AI judge Pass/Fail.

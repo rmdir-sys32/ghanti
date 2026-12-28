@@ -11,7 +11,7 @@ nothing in this file should need editing for normal use.
 import os
 from pathlib import Path
 
-# Folders: backend root, dashboard HTML, and saved data (SQLite db).
+# Folders: backend root and dashboard HTML. Data lives in Neon.
 ROOT = Path(__file__).resolve().parent
 
 
@@ -35,49 +35,53 @@ def _load_dotenv_file():
 
 _load_dotenv_file()
 UI = ROOT.parent / "ghanti-ui"
-DATA = ROOT / "data"
-DATA.mkdir(exist_ok=True)
 
-# Two identical databases, swap with one line in .env + restart:
-#   GHANTI_ENV=dev   -> data/ghanti-dev.db  (default, local work)
-#   GHANTI_ENV=prod  -> data/ghanti-prod.db (real data)
-# GHANTI_DB_PATH overrides the file path entirely if set.
+# Neon only, SQLite is dead. One branch for now: production.
+#   GHANTI_ENV=dev  + DATABASE_URL=<Neon production branch pooled URL> (local)
+#   GHANTI_ENV=prod + DATABASE_URL=<Neon production branch pooled URL> (VM)
+# GHANTI_ENV is only a label; dev and prod share production data.
+# DATABASE_URL_UNPOOLED is only for one-off migrations.
 GHANTI_ENV = os.getenv("GHANTI_ENV", "dev").strip().lower()
 if GHANTI_ENV not in ("dev", "prod"):
-    GHANTI_ENV = "dev"
-DATABASE_PATH = Path(
-    os.getenv("GHANTI_DB_PATH") or DATA / f"ghanti-{GHANTI_ENV}.db"
-)
-
-# Neon Postgres: when DATABASE_URL is set (VM prod + local dev branch),
-# db.py uses Postgres and the SQLite files above are only a fallback.
-# Pooled URL for app traffic; DATABASE_URL_UNPOOLED for migrations.
+    raise RuntimeError("GHANTI_ENV must be dev or prod (Neon branch label).")
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-DATABASE_LABEL = "neon-postgres" if DATABASE_URL else DATABASE_PATH.name
-
-# Safety cap on total demo calls, so testing cannot burn all credits.
-DEMO_CALL_LIMIT = int(os.getenv("DEMO_CALL_LIMIT", "7"))  # Day 1 credit guard
+if not DATABASE_URL.startswith(("postgres://", "postgresql://")):
+    raise RuntimeError(
+        "DATABASE_URL is required: set it in ghanti-backend/.env to the "
+        "Neon production branch pooled connection string, then restart. "
+        "Ghanti has no SQLite fallback."
+    )
+DATABASE_LABEL = "neon-postgres"
 
 # Sarvam Voice Agents: who we are and which voice agent places calls.
 # If these are empty, Ghanti runs in dry-run mode and no phone rings.
-SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
-SARVAM_ORG_ID = os.getenv("SARVAM_ORG_ID", "")
-SARVAM_WORKSPACE_ID = os.getenv("SARVAM_WORKSPACE_ID", "")
-SARVAM_APP_ID = os.getenv("SARVAM_APP_ID", "")
-SARVAM_APP_VERSION = int(os.getenv("SARVAM_APP_VERSION", "1"))
+SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "").strip().strip('"').strip("'")
+SARVAM_ORG_ID = os.getenv("SARVAM_ORG_ID", "").strip()
+SARVAM_WORKSPACE_ID = os.getenv("SARVAM_WORKSPACE_ID", "").strip()
+SARVAM_APP_ID = os.getenv("SARVAM_APP_ID", "").strip()
+SARVAM_APP_VERSION = int(os.getenv("SARVAM_APP_VERSION", "1").strip() or "1")
 
 # Phone numbers: the rented Sarvam number that calls, and the owner.
-AGENT_PHONE_NUMBER = os.getenv("AGENT_PHONE_NUMBER", "")
-SARVAM_CONNECTION_ID = os.getenv("SARVAM_CONNECTION_ID", "")
+AGENT_PHONE_NUMBER = os.getenv("AGENT_PHONE_NUMBER", "").strip()
+SARVAM_CONNECTION_ID = os.getenv("SARVAM_CONNECTION_ID", "").strip()
 OWNER_PHONE_NUMBER = os.getenv("OWNER_PHONE_NUMBER", "")
-OWNER_NAME = os.getenv("OWNER_NAME", "Tabish")
+# Fallback display/user_name only when a user has no saved name.
+OWNER_NAME = os.getenv("OWNER_NAME", "User")
 
 # Public URL Sarvam uses to send the call result back to Ghanti.
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").strip().rstrip("/")
 
 # Ghanti's own secrets: API key for callers, JWT secret for logins.
 GHANTI_API_KEY = os.getenv("GHANTI_API_KEY", "")
 JWT_SECRET = os.getenv("JWT_SECRET", "ghanti-dev-secret")
+
+# Master verification code: only a salted PBKDF2 hash is stored, never
+# the code itself. Override with GHANTI_MASTER_VERIFICATION_HASH in .env
+# (same pbkdf2_sha256$iterations$salt_b64$hash_b64 format) to rotate it.
+MASTER_VERIFICATION_HASH = os.getenv(
+    "GHANTI_MASTER_VERIFICATION_HASH",
+    "pbkdf2_sha256$600000$CIkCoEac9zUBoC91AJBAEg==$9/uD27mDrvaZrmytQY1YYtlK8npZzsRGt8TVy/9N/Kg=",
+)
 
 # Comma-separated admin emails (ADMIN_EMAIL). Only these see the
 # hidden admin console; everyone else sees a normal dashboard.

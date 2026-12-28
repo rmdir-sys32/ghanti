@@ -15,7 +15,7 @@ router = APIRouter()
 @router.post("/api/signup")
 def signup(auth_request: AuthRequest):
     """Create a new account and return a login token."""
-    return auth_service.signup(auth_request.email, auth_request.password)
+    return auth_service.signup(auth_request.email, auth_request.password, auth_request.name)
 
 
 @router.post("/api/login")
