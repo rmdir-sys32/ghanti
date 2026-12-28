@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Regression tests cover current dashboard controls, device headings and isolated PostgreSQL on Windows.
+
 - Device cells show only the client icon, with the name available on hover.
 
 - Device icons are centered beneath the Device heading in the call log.

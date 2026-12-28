@@ -140,7 +140,6 @@ async def run_text_simulation(request_body: dict, x_api_key: str = Header(defaul
     personal agent key), but no Sarvam call is placed and no demo
     call is consumed.
     """
-    jwt_email(authorization)
     return await ask_service.simulate(request_body, verification.identity(authorization or x_api_key))
 
 

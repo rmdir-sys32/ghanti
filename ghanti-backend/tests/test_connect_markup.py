@@ -9,6 +9,6 @@ def test_integration_cards_have_initialization_targets():
     cards = re.findall(r'<section class="integration">(.*?)</section>', HTML, re.S)
     assert cards
     for card in cards:
-        assert "<h3>" in card, "Integration initialization requires a heading"
+        assert re.search(r"<h3(?:\s[^>]*)?>", card), "Integration initialization requires a heading"
         if "data-client-tablist" not in card:
             assert "<code>" in card, "Copy button requires a code block"

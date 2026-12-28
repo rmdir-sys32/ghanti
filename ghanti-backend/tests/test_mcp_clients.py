@@ -32,7 +32,7 @@ def test_claude_code_command():
     # Claude block comes before Codex/Cursor/generic on Connect.
     assert DASHBOARD.index("Claude Code") < DASHBOARD.index("<strong>Codex</strong>")
     assert DASHBOARD.index("<strong>Codex</strong>") < DASHBOARD.index("<strong>Cursor</strong>")
-    assert "chatgpt-oauth-20261228-0035" in DASHBOARD  # cache-bust
+    assert "dashboard.js?v=" in DASHBOARD
     # macOS/Linux bash/zsh variant in dashboard + README.
     for text in (DASHBOARD, README):
         assert 'export GHANTI_PERSONAL_KEY=' in text
@@ -90,7 +90,7 @@ def test_copy_button_under_every_connect_block():
                      "genericConfig"):
         assert f'id="{block_id}"' in DASHBOARD
         assert f"copyConnectBlock('{block_id}',this)" in DASHBOARD
-    assert DASHBOARD.count(">Copy</button>") >= 10
+    assert DASHBOARD.count('aria-label="Copy') >= 10
     assert "window.copyConnectBlock" in DASHBOARD
 
 

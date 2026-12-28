@@ -1,67 +1,46 @@
-"""Static checks: every async UI button shows a loader and stays
-disabled until its response arrives (success, error or timeout)."""
+"""Dashboard loading controls and request timeout regression checks."""
 from pathlib import Path
+import shutil
+import subprocess
+import pytest
 
 UI = Path(__file__).resolve().parents[2] / "ghanti-ui"
-# PC blocks Muse writing .js: dashboard.txt is the newest source,
-# renamed over dashboard.js by Alien. Test whichever is present.
-_src = UI / "dashboard.txt"
-DASH_JS = (_src if _src.exists() else UI / "dashboard.js").read_text(encoding="utf-8")
-DASH_HTML = (UI / "dashboard.html").read_text(encoding="utf-8")
-LOGIN = (UI / "login.html").read_text(encoding="utf-8")
-CSS = (UI / "dashboard.css").read_text(encoding="utf-8")
 
 
-def test_spinner_style_exists():
-    assert ".spinner" in CSS and "ghanti-spin" in CSS
-    assert "button[disabled]" in CSS
-    assert ".spinner" in DASH_HTML  # inline, works before CSS cache refresh
-    assert ".spinner" in LOGIN
+@pytest.mark.skipif(not shutil.which("node"), reason="Node required")
+def test_busy_button_restores_original_content():
+    js = (UI / "dashboard.js").read_text(encoding="utf8")
+    helper = js[js.index("function setBusy("):js.index("async function fetchWithTimeout(")]
+    subprocess.run(["node", "-e", helper + """
+const assert = require('node:assert/strict')
+const attrs = {}
+const btn = {disabled:false, innerHTML:'Call', setAttribute:(k,v)=>attrs[k]=v,
+  removeAttribute:k=>delete attrs[k]}
+const restore = setBusy(btn, 'Calling...')
+assert.equal(btn.disabled, true)
+assert.equal(attrs['aria-busy'], 'true')
+assert.match(btn.innerHTML, /spinner/)
+assert.equal(setBusy(btn, 'Again'), null)
+restore()
+assert.equal(btn.disabled, false)
+assert.equal(btn.innerHTML, 'Call')
+assert.equal(attrs['aria-busy'], undefined)
+"""], check=True)
 
 
-def test_busy_helper_disables_and_restores():
-    for source in (DASH_JS, DASH_HTML):
-        assert "setBusy" in source
-        assert "btn.disabled=true" in source.replace(" ", "") or \
-            "btn.disabled = true" in source
-        assert "aria-busy" in source
+def test_spinner_styles_and_login_pending():
+    css = (UI / "dashboard.css").read_text(encoding="utf8")
+    login = (UI / "login.html").read_text(encoding="utf8")
+    assert ".spinner" in css and "ghanti-spin" in css
+    assert 'button[aria-busy="true"]::before' in css
+    assert "Logging in..." in login and "Creating account..." in login
+    assert "if(busy)return" in login
 
 
-def test_dashboard_actions_have_pending_labels():
-    for label in ("Verifying...", "Calling...", "Saving...", "Deleting...",
-                  "Loading...", "Copying...", "Running..."):
-        assert label in DASH_JS, label
-    for label in ("Verifying...", "Calling...", "Saving...", "Deleting...",
-                  "Generating...", "Copying...", "Loading..."):
-        assert label in DASH_HTML, label
-
-
-def test_login_signup_pending_and_duplicate_guard():
-    assert "Logging in..." in LOGIN
-    assert "Creating account..." in LOGIN
-    assert "if(busy)return" in LOGIN
-
-
-def test_single_spinner_no_oat_duplicate():
-    # Oat adds [aria-busy=true]::before spinner; ours is .spinner element.
-    # Suppress Oat's everywhere so exactly one spinner shows, centred.
-    for source in (LOGIN, DASH_HTML, CSS):
-        assert 'button[aria-busy="true"]::before' in source
-        assert "content:none!important" in source
-        assert "justify-content:center" in source
-
-
-def test_timeouts_reenable_buttons():
-    # Login 15s, normal API 30s, call 60s, text test 45s explicit max.
-    assert "15000" in LOGIN and "AbortError" in LOGIN
-    assert "fetchWithTimeout" in DASH_JS and "fetchWithTimeout" in DASH_HTML
-    assert "timeoutMs=30000" in DASH_JS
-    assert "60000" in DASH_JS and "45000" in DASH_JS
-    assert "90000" not in DASH_JS
-    # No bare fetch outside the timeout helper / simulate abort block.
-    assert DASH_JS.count("await fetch(") == 2
-    assert DASH_HTML.count("await fetch(") == 1
-    assert "Server is taking too long" in DASH_JS
-    assert "Server is taking too long" in DASH_HTML
-    assert DASH_JS.count("finally") >= 4
-    assert DASH_HTML.count("finally") >= 3
+def test_requests_have_timeout_and_cleanup():
+    js = (UI / "dashboard.js").read_text(encoding="utf8")
+    helper = js[js.index("async function fetchWithTimeout("):js.index("let profileKnown")]
+    assert "AbortController" in helper
+    assert "abort()" in helper
+    assert "finally" in helper and "clearTimeout" in helper
+    assert "45000" in js

@@ -32,7 +32,7 @@ def test_call_me_with_code_handler_defined():
 
 
 def test_send_not_dropped_when_button_already_disabled():
-    assert "btn.disabled?()=>{}:setBusy" in JS
+    assert "btn.disabled ? () => { } : setBusy" in JS
 
 
 def test_all_submit_handlers_present():
@@ -43,18 +43,19 @@ def test_all_submit_handlers_present():
 
 
 def test_cache_bust_bumped():
-    assert "chatgpt-oauth-20261228-0035" in HTML
+    assert re.search(r"dashboard\.js\?v=[^\s""]+", HTML)
 
 
 def test_tour_overlay_never_eats_clicks():
     # Driver.js overlay captures clicks outside the highlighted field;
     # first click on Call me with a code only closed the tour.
-    assert ".driver-overlay" in HTML
-    assert "pointer-events: none !important" in HTML
+    css = (UI / "dashboard.css").read_text(encoding="utf-8")
+    assert ".driver-overlay" in css
+    assert re.search(r"pointer-events:\s*none", css)
 
 
 def test_call_handler_surfaces_errors_not_silent():
-    assert "Dashboard script did not load" in HTML
+    assert "Could not load your dashboard" in JS
     assert "Already working, please wait..." in HTML
     assert "Already working, please wait..." in JS
     assert "Enter your phone number first." in JS

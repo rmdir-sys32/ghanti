@@ -35,13 +35,18 @@ def _free_port():
 
 def _start_ephemeral_postgres():
     """Start a throwaway Postgres; return its connection URL."""
-    import postgresql_binaries
-
-    bin_dir = postgresql_binaries.bin()
+    try:
+        import postgresql_binaries
+        bin_dir = pathlib.Path(postgresql_binaries.bin())
+    except ImportError:
+        initdb = shutil.which("initdb")
+        if not initdb:
+            raise RuntimeError("Install PostgreSQL tools or postgresql-binaries")
+        bin_dir = pathlib.Path(initdb).parent
     data_dir = tempfile.mkdtemp(prefix="ghanti-test-pg-")
     # Postgres refuses to run as root (CI containers): drop to nobody.
     prefix = []
-    if os.geteuid() == 0:
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
         os.chown(data_dir, 65534, 65534)
         # nobody cannot traverse the venv/home dirs: copy binaries out.
         copied = "/tmp/ghanti-pgbin-shared"
@@ -61,9 +66,19 @@ def _start_ephemeral_postgres():
     port = _free_port()
     proc = subprocess.Popen(
         prefix + [str(bin_dir / "postgres"), "-D", data_dir,
-                  "-p", str(port), "-k", data_dir, "-h", "127.0.0.1"],
+                  "-p", str(port), "-h", "127.0.0.1"] +
+                  (["-k", data_dir] if os.name != "nt" else []),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    atexit.register(proc.terminate)
+    def cleanup():
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        shutil.rmtree(data_dir, ignore_errors=True)
+    atexit.register(cleanup)
     url = f"postgresql://ghanti@127.0.0.1:{port}/postgres"
     import psycopg
     for _ in range(100):

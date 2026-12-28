@@ -210,3 +210,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-28 11:38 IST: Centered device icons directly under the Device heading; refreshed dashboard asset versions. Verified in ChatGPT browser.
 - 2026-12-28 11:40 IST: Finalized dashboard layout and device icon alignment. Prepared the dashboard, verification, client identification and test updates for release.
 - 2026-12-28 11:40 IST: Release checks passed JavaScript syntax and browser alignment. UI regression suite has 12 stale assertions failing and 13 passing. Database suite not run without a dedicated test database.
+- 2026-12-28 11:50 IST: Replaced stale dashboard assertions, tested all test files separately with temporary PostgreSQL, and verified the call log checks. Text simulation accepts verified personal keys again.

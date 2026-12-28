@@ -106,6 +106,7 @@ def test_neon_only_dev_prod_branches():
     # Missing DATABASE_URL = clear startup error, no fallback.
     import subprocess, sys
     env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+    env["DATABASE_URL"] = ""
     env["GHANTI_ENV"] = "dev"
     run = subprocess.run([sys.executable, "-c", "import config"],
                          capture_output=True, text=True, env=env,
@@ -246,10 +247,11 @@ def test_delete_call_removes_call_trace_and_pending():
     assert sample["id"] not in [x["id"] for x in c.get("/api/calls").json()]
     assert c.delete("/api/calls/"+sample["id"]).status_code==404
     js=c.get("/ui/dashboard.js").text
-    assert "Delete" in js and "confirm(" in js and "method:'DELETE'" in js
+    assert "Delete" in js and "confirm(" in js and "method: 'DELETE'" in js
 def test_call_log_table_always_rendered_and_connect_hidden():
     html=c.get("/ui/dashboard.html").text; js=c.get("/ui/dashboard.js").text
-    for head in ("Call","Question","Status","Time","Your reply","Conversation"):
+    assert "<th>Device</th>" in js  # rendered heading
+    for head in ("Call","Status","Time","Conversation"):
         assert f"<th>{head}</th>" in html  # static skeleton, never collapsed Loading bar
     assert 'id="connect" hidden' in html and "id==='connect'&&page==='calls'" not in js
     assert "No calls yet." in js and 'class="secondary delete"' in js
@@ -370,7 +372,7 @@ def test_call_log_isolated_per_user():
     assert c.get("/api/settings", headers=alice).json()["email"] == "alice-log@example.com"
     html = c.get("/ui/dashboard.html").text; js = c.get("/ui/dashboard.js").text
     assert 'id="signedInAs"' in html and "Signed in as " in html and "Signed in as " in js
-    assert "method:'DELETE',headers:{Authorization" in js  # delete sends token
+    assert "method: 'DELETE', headers: { Authorization:" in js  # delete sends token
     # Legacy ownerless row: backfilled to first configured admin at
     # startup migration, hidden from normal users, console sees all.
     import time as _time

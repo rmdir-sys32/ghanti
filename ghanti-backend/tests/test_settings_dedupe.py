@@ -22,17 +22,19 @@ DASH_HTML = (UI / "dashboard.html").read_text(encoding="utf-8")
 
 
 def test_no_polling_interval():
-    assert "setInterval" not in DASH_JS
+    # Active-operation refresh is allowed while the page is visible.
+    assert "if (document.hidden) return" in DASH_JS
+    assert DASH_JS.count("setInterval") == 1
     assert "setInterval" not in DASH_HTML
 
 
 def test_settings_single_flight_and_cache():
-    assert "window.ghantiMainLoaded=true" in DASH_JS
-    assert "async function loadSettings(force=false)" in DASH_JS
-    assert "if(settingsPromise)" in DASH_JS
-    assert "settingsCache" in DASH_JS and "<30000" in DASH_JS
-    assert "api('settings',null,15000)" in DASH_JS  # 15s timeout
-    assert "window.loadGhantiSettings=loadSettings" in DASH_JS
+    assert "window.ghantiMainLoaded = true" in DASH_JS
+    assert "async function loadSettings(force = false)" in DASH_JS
+    assert "if (settingsPromise)" in DASH_JS
+    assert "settingsCache" in DASH_JS and "< 30000" in DASH_JS
+    assert "api('settings', null, 15000)" in DASH_JS  # 15s timeout
+    assert "window.loadGhantiSettings = loadSettings" in DASH_JS
     # Mutations refresh fresh; plain load() dedupes.
     assert "load(true)" in DASH_JS
 

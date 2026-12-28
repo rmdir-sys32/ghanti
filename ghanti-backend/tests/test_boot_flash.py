@@ -4,6 +4,7 @@ from pathlib import Path
 UI = Path(__file__).resolve().parents[2] / "ghanti-ui"
 HTML = (UI / "dashboard.html").read_text()
 JS = (UI / "dashboard.js").read_text()
+CSS = (UI / "dashboard.css").read_text()
 
 
 def test_body_starts_booting_not_setup_required():
@@ -13,13 +14,13 @@ def test_body_starts_booting_not_setup_required():
 
 def test_boot_skeleton_hides_sections():
     assert 'id="bootSkeleton"' in HTML
-    assert "body.booting main > *:not(#bootSkeleton)" in HTML
-    assert "body.booting #bootSkeleton" in HTML
+    assert "body.booting main > *:not(#bootSkeleton)" in CSS
+    assert "body.booting #bootSkeleton" in CSS
 
 
 def test_route_waits_for_settings():
     assert "let profileKnown = false" in JS
-    assert "if(!profileKnown)return" in JS
+    assert "if (!profileKnown) return" in JS
     assert "document.body.classList.remove('booting')" in JS
 
 
