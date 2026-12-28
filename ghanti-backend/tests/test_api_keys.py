@@ -27,7 +27,8 @@ def _restart_migrations():
 def _verified_user(email):
     """Signed-in + phone-verified user (mocked verification, no call)."""
     c.post("/api/signup", json={"name": "Key User", "email": email, "password": "secret123"})
-    db.save_verified_phone(email, "Key User", "+919999999999")
+    phone = "+1202" + str(int(hashlib.sha256(email.encode()).hexdigest(), 16) % 100000000).zfill(8)
+    db.save_verified_phone(email, "Key User", phone)
     return {"Authorization": "Bearer " + make_jwt(email)}
 
 

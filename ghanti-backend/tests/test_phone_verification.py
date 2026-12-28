@@ -14,6 +14,12 @@ def account(monkeypatch):
     monkeypatch.setattr(v.db, "set", records.__setitem__)
     # Verified phone lives in users columns: real rows, reset per test
     # so a previous test's verified number cannot leak into this one.
+    conn = v.db._open_database()
+    conn.execute("DELETE FROM phone_claims")
+    conn.execute("DELETE FROM verification_daily")
+    conn.commit(); conn.close()
+    # These tests exercise OTP validation independently of the daily limit.
+    monkeypatch.setattr(v.db, "reserve_verification_call", lambda _: True)
     for owner in ("alice", "bob", "stranger"):
         v.db.add_user(owner, "test-hash", "")
         conn = v.db._open_database()

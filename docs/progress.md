@@ -218,3 +218,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-28 15:34 IST: Added a persistent daily OTP attempt limit per non-owner destination in standard mode. Review mode stays host-only. Nine review and phone tests passed with mocked dialing.
 2026-12-28 16:08 IST - Added persistent phone ownership checks before dialing and saving. Review mode keeps the host destination. All 25 focused tests passed.
 - 2026-12-28 16:20 IST: Made review mode opt-in with GHANTI_REVIEW_ONLY (VM standard mode), pushed latest PC work and deployed to VM. Tests per file: 107 passed, 21 failed (stale UI assertions and old tests reusing one phone number against daily OTP/phone-ownership rules).
+- 2026-12-28 18:32 IST: Removed review-only routing, kept phone ownership and daily OTP limits, updated verification UI and plugin icons, and verified the test files with local PostgreSQL.

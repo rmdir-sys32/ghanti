@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "dev-6b3165431c2881919a7b5e6d94317078",
+  "version": "1.0.3",
+  "description": "Receive voice calls from your coding agents and send spoken replies.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Ghanti",
+        "shortDescription": "Voice calls for your agents",
+        "longDescription": "Ghanti calls your verified phone with agent updates and questions and returns your spoken reply.",
+        "category": "Productivity",
+        "websiteURL": "https://ghanti.pi4labs.xyz",
+        "brandColor": "#dd0426",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg",
+        "composerIconDark": "./assets/icon-dark.svg",
+        "logoDark": "./assets/icon-dark.svg"
+      },
+      "apps": "./.app.json"
+    }
+  }
+}

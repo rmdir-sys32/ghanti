@@ -2699,11 +2699,11 @@ button[aria-busy="true"] {
 	align-items: center;
 	justify-content: center;
 }
-#settings #verifyBtn:not(:disabled) {
+/* #settings #verifyBtn:not(:disabled) {
 	background: #dd0426;
 	color: white;
 	border-color: #dd0426;
-}
+} */
 #settings #verifyBtn:disabled {
 	background: #eeeef1;
 	color: #696970;
@@ -2779,4 +2779,22 @@ button[aria-busy="true"] {
   width: 100%;
   margin: 0;
   padding: 0;
+}
+
+/* Keep navigation and the account link visible while the page scrolls. */
+@media (min-width: 761px) {
+  .wrap > aside {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+  .wrap > aside .profile {
+    margin-top: auto;
+    flex-shrink: 0;
+  }
 }

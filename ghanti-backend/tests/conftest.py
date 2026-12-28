@@ -114,4 +114,3 @@ else:
 
 # Baseline suite exercises standard behavior. Review tests enable the tunnel policy.
 import config
-config.REVIEW_ONLY = False

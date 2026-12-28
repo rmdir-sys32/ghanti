@@ -309,9 +309,9 @@ def _run_migrations(connection):
     )""")
     connection.execute("""INSERT INTO phone_claims (phone, account)
         SELECT phone_number, lower(email) FROM users
-        WHERE phone_number <> '' AND phone_number <> ?
+        WHERE phone_number <> ''
         ORDER BY phone_verified_at, email ON CONFLICT DO NOTHING""",
-        (config.OWNER_PHONE_NUMBER.strip(),))
+        )
     # Personal agent/API keys: separate persistent table, hash only.
     # revoked_at set = deleted from the user's end: the row stays for
     # audit/status, but auth only accepts rows with revoked_at empty.
@@ -762,14 +762,13 @@ def save_verified_phone(email, name, phone_number):
     connection = _open_database()
     try:
         connection.execute("BEGIN")
-        if phone_number != config.OWNER_PHONE_NUMBER.strip():
-            claim = connection.execute("""
-                INSERT INTO phone_claims (phone, account) VALUES (?, ?)
-                ON CONFLICT (phone) DO UPDATE SET account=EXCLUDED.account
-                WHERE phone_claims.account=EXCLUDED.account
-            """, (phone_number, owner))
-            if not claim.rowcount:
-                raise PhoneAlreadyUsed()
+        claim = connection.execute("""
+            INSERT INTO phone_claims (phone, account) VALUES (?, ?)
+            ON CONFLICT (phone) DO UPDATE SET account=EXCLUDED.account
+            WHERE phone_claims.account=EXCLUDED.account
+        """, (phone_number, owner))
+        if not claim.rowcount:
+            raise PhoneAlreadyUsed()
         cursor = connection.execute(
             "UPDATE users SET name=?, phone_number=?, phone_verified_at=? "
             "WHERE lower(email)=?",

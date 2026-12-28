@@ -100,10 +100,6 @@ async def trigger_call(call_request, owner):
     if not phone_number or call_request.phone_number and call_request.phone_number != phone_number:
         raise HTTPException(403, "Verify your phone in Settings first. Unverified numbers cannot receive project calls.")
     ensure_no_active_call(owner)
-    if config.REVIEW_ONLY:
-        if call_request.phone_number:
-            raise HTTPException(403, "Review calls cannot specify a destination.")
-        destination = verification.review_destination()
     # Text fields are stored and sent in full, never silently cut.
     call = {
         "id": uuid.uuid4().hex,
@@ -149,7 +145,7 @@ async def trigger_call(call_request, owner):
     )
     try:
         sarvam_result_data = await place_sarvam_call(
-            ({**call, "phone_number": destination} if config.REVIEW_ONLY else call), verification.display_name(owner)
+            call, verification.display_name(owner)
         )
         call["attempt_id"] = sarvam_result_data.get("attempt_id", "")
         if sarvam_result_data.get("dry_run"):
@@ -163,7 +159,7 @@ async def trigger_call(call_request, owner):
         )
     except Exception as error:
         call["status"] = "failed"
-        call["error"] = "Review call failed" if config.REVIEW_ONLY else str(error)
+        call["error"] = str(error)
         store.add_trace(
             call["id"],
             "sarvam_outbound_error",
@@ -259,11 +255,6 @@ def settings_view(owner):
     # One Neon connection (db.settings_snapshot), not profile +
     # display_name + counter + all calls on separate connections.
     snapshot = store.settings_snapshot(owner)
-    if config.REVIEW_ONLY:
-        approved = verification.profile(owner)
-        return {"email": owner, "owner_name": approved.get("owner_name") or snapshot["name"],
-                "owner_phone_set": bool(approved), "owner_phone_masked": "Host phone" if approved else "",
-                "api_keys": True, "calls_used": snapshot["calls_used"], "awaiting_host": owner in verification.pending}
     phone_number = snapshot["phone_number"]
     return {
         # Who is signed in (Settings shows this read-only).

@@ -64,12 +64,6 @@ SARVAM_APP_VERSION = int(os.getenv("SARVAM_APP_VERSION", "1").strip() or "1")
 # Phone numbers: the rented Sarvam number that calls, and the owner.
 AGENT_PHONE_NUMBER = os.getenv("AGENT_PHONE_NUMBER", "").strip()
 SARVAM_CONNECTION_ID = os.getenv("SARVAM_CONNECTION_ID", "").strip()
-# Supervised review/tunnel mode is opt-in per environment, never the
-# production default: set GHANTI_REVIEW_ONLY=1 in local .env for a
-# host-approved review session (single worker only). The VM leaves it
-# unset, so standard verification and calling stay on.
-REVIEW_ONLY = os.getenv("GHANTI_REVIEW_ONLY", "").strip().lower() in {"1", "true", "yes"}
-OWNER_PHONE_NUMBER = os.getenv("OWNER_PHONE_NUMBER", "")
 # Fallback display/user_name only when a user has no saved name.
 OWNER_NAME = os.getenv("OWNER_NAME", "User")
 

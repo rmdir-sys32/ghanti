@@ -15,14 +15,6 @@ from calls import sarvam
 
 mcp_owner = ContextVar("mcp_owner", default="")
 pending = {}
-review_access = {}
-
-
-def review_destination():
-    phone = config.OWNER_PHONE_NUMBER.strip()
-    if not re.fullmatch(r"\+[1-9][0-9]{7,14}", phone):
-        raise HTTPException(503, "Review phone is unavailable.")
-    return phone
 failed_confirms = {}  # owner -> [monotonic times], master-code guessing guard
 lock = asyncio.Lock()
 log = logging.getLogger(__name__)
@@ -110,10 +102,6 @@ def profile(owner):
     DB open (db._migrate_verified_phones), so reading columns is
     enough and a deleted/stale kv row can never resurrect a number.
     """
-    if config.REVIEW_ONLY:
-        if owner not in review_access:
-            return {}
-        return {"owner_name": review_access[owner], "owner_phone_number": "review"}
     user = db.get_user(owner) if owner else None
     if not user or not user.get("phone_number"):
         return {}
@@ -168,24 +156,17 @@ def display_name(owner):
 
 
 async def start(owner, name, phone):
-    if config.REVIEW_ONLY:
-        if phone:
-            raise HTTPException(403, "Only the review host can receive calls.")
-        phone = review_destination()
     name, phone = _validate_owner(name or signup_name(owner), phone)
     missing = sarvam.missing_config()
     if missing:
-        if config.REVIEW_ONLY:
-            raise HTTPException(503, "Review calling is unavailable.")
         # Local backend without Sarvam env (or PUBLIC_BASE_URL still
         # localhost through ngrok): no call can ring. Say exactly
         # which names to set instead of a generic 503.
         raise HTTPException(503, "Verification call unavailable: Sarvam is not configured on this backend (missing: " + ", ".join(missing) + "). Number not saved. Owner: set these in ghanti-backend/.env and restart the backend, or verify with the master code.")
-    if phone != config.OWNER_PHONE_NUMBER.strip():
-        if await asyncio.to_thread(db.phone_used_elsewhere, owner, phone):
-            raise HTTPException(409, "This phone number is already linked to another account.")
-        if not await asyncio.to_thread(db.reserve_verification_call, key_hash(phone)):
-            raise HTTPException(429, "This number has reached its daily verification call limit. Try again after midnight IST.")
+    if await asyncio.to_thread(db.phone_used_elsewhere, owner, phone):
+        raise HTTPException(409, "This phone number is already linked to another account.")
+    if not await asyncio.to_thread(db.reserve_verification_call, key_hash(phone)):
+        raise HTTPException(429, "This number has reached its daily verification call limit. Try again after midnight IST.")
     async with lock:
         now = time.monotonic()
         for old_owner in list(pending):
@@ -201,8 +182,6 @@ async def start(owner, name, phone):
     except Exception as error:
         if pending.get(owner) is challenge:
             pending.pop(owner)
-        if config.REVIEW_ONLY:
-            raise HTTPException(503, "Review call failed. Contact the host.") from None
         # Reason category only in the response; full provider detail
         # stays in the server log (it can echo phone numbers).
         log.warning("verification call failed for %s: %s", owner, error)
@@ -227,8 +206,6 @@ async def start(owner, name, phone):
             detail = "Verification call unavailable: could not reach Sarvam. Number not saved."
         raise HTTPException(503, detail + " Try again, or verify with the master code.")
     challenge["ready"] = True
-    if config.REVIEW_ONLY:
-        return {"message": "Ask the host for the six-digit code."}
     return {"message":"Enter the six digits spoken on the call. This number has not been saved."}
 
 
@@ -251,12 +228,10 @@ async def confirm(owner, code, name="", phone=""):
         # Master code first: it places no call, so the failed-confirm
         # guard must never block it.
         # Wrong guesses still fall through to the rate limit below.
-        if config.REVIEW_ONLY and phone:
-            raise HTTPException(403, "Phone changes are disabled during review.")
-        if not config.REVIEW_ONLY and _is_master_code(code):
+        if _is_master_code(code):
             clean_name, clean_phone = _validate_owner(
                 name or (c or {}).get("name", "") or signup_name(owner),
-                phone or (c or {}).get("phone", ""),
+                phone or (c or {}).get("phone", "") or profile(owner).get("owner_phone_number", ""),
             )
             _save_verified(owner, clean_name, clean_phone)
             pending.pop(owner, None)
@@ -285,10 +260,6 @@ async def confirm(owner, code, name="", phone=""):
             if not c["tries"]:
                 pending.pop(owner)
             raise HTTPException(400, "Incorrect code. Number not saved.")
-        if config.REVIEW_ONLY:
-            review_access[owner] = c["name"]
-            pending.pop(owner)
-            return {"verified": True, "message": "Host approved this review."}
         _save_verified(owner, c["name"], c["phone"])
         pending.pop(owner)
         failed_confirms.pop(owner, None)

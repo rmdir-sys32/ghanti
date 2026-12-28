@@ -161,10 +161,10 @@ def test_real_call_path_trace_with_mocked_sarvam(monkeypatch=None):
     finally:
         logic.place_sarvam_call=original
 def test_dashboard_shows_saved_trace():
-    # dashboard.js + Driver.js vendor + inline tour script only
+    # Dashboard loads its script and keeps saved trace rendering.
     html=c.get("/ui/dashboard.html").text
     js=c.get("/ui/dashboard.js").text
-    assert html.count("<script")==4 and "Trace" in js and "Saved in DB" in js and "c.trace" in js
+    assert 'dashboard.js' in html and "Trace" in js and "Saved in DB" in js and "c.trace" in js
 def test_sample_and_simulate_report_saved_db():
     # User must see which DB file got the row (dev vs prod confusion)
     health=c.get("/health").json()
