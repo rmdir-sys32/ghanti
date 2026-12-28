@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Signup opens phone setup without a duplicate tour. Expired sessions return to login. API keys use labeled rows on mobile.
+
 - The Ghanti plugin includes a high-contrast icon for light and dark surfaces.
 - Phone ownership and daily verification limits apply to all accounts.
 
@@ -145,7 +147,6 @@ Read bottom for pending. Only Completed / Progress.
 - Dashboard UI text encoding clean: Back to calls arrow and punctuation use escapes, no mojibake in ghanti-ui (local, not pushed)
 
 ## Progress (pending, in order)
-- Fix dashboard booting state after signup and check API key table overflow on mobile. See browser-test-report.md.
 - Verify per-user call-log isolation on live with two accounts before public onboarding. Voice OTP already verified on stranger handset 2026-12-27.
 - Check the saved transcript, user_response and trace for the verified call.
 - Checkpoint 3 stranger test form/recording: confirm tally.so/r/X5qPvY submission (test run done 2026-12-27, submission unconfirmed)

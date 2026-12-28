@@ -2798,3 +2798,43 @@ button[aria-busy="true"] {
     flex-shrink: 0;
   }
 }
+
+/* Show API keys as labeled rows on narrow screens. */
+@media (max-width: 640px) {
+  #api-keys .table-wrap { overflow: visible; }
+  #api-keys table, #api-keys tbody { display: block; width: 100%; min-width: 0; }
+  #api-keys thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #api-keys tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line, #e6e6ea) !important;
+  }
+  #api-keys tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  #api-keys tbody td:first-child, #api-keys tbody td.empty { grid-column: 1 / -1; }
+  #api-keys tbody td:not(.empty)::before {
+    display: block;
+    margin-bottom: 4px;
+    color: #6b6b72;
+    font-size: 12px;
+  }
+  #api-keys td:nth-child(1)::before { content: "Key"; }
+  #api-keys td:nth-child(2)::before { content: "Label"; }
+  #api-keys td:nth-child(3)::before { content: "Created"; }
+  #api-keys td:nth-child(4)::before { content: "Last used"; }
+  #api-keys td:nth-child(5)::before { content: "Status"; }
+  #api-keys td:nth-child(6)::before { content: "Action"; }
+  #api-keys code { white-space: normal; overflow-wrap: anywhere; }
+}

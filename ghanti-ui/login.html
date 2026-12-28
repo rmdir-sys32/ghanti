@@ -26,7 +26,7 @@ async function post(path){
   const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),15000);
   const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},signal:ctrl.signal,body:JSON.stringify({name:document.getElementById('name').value,email:email.value,password:password.value})});
   const d=await r.json().catch(()=>({}));clearTimeout(timer);
-  if(r.ok&&d.token){localStorage.ghanti_token=d.token;location.href=mode==="signup"?"dashboard.html?tour=1#settings":"dashboard.html";return}
+  if(r.ok&&d.token){localStorage.ghanti_token=d.token;location.href=mode==="signup"?"dashboard.html#settings":"dashboard.html";return}
   msg.textContent=d.detail||"Login failed. Please try again.";
  }catch(e){
   msg.textContent=e.name==="AbortError"?"Server is taking too long (15s). Please try again.":"Could not reach the server. Check your connection and try again.";

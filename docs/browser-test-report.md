@@ -24,3 +24,7 @@ Tested 2026-12-27 using Playwright against an isolated local copy, with a tempor
 4. Check login, logout, account isolation, OAuth authorization and external MCP clients in a follow-up browser or integration run. These were outside the completed browser paths.
 
 The isolated account and test key were created only in the temporary database. The key was revoked. Browser diagnostic changes were temporary.
+
+## Follow-up verification
+
+A 390px browser preview with an isolated PostgreSQL database showed phone setup for a new unverified account and labeled API key rows without horizontal scrolling. The signup redirect and expired-session handling have regression checks. No real verification call was placed.

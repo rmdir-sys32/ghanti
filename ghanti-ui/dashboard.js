@@ -280,6 +280,11 @@ function render() {
 async function api(path, data, timeoutMs = 30000) {
     const r = await fetchWithTimeout('/api/' + path, { method: data ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.ghanti_token }, body: data ? JSON.stringify(data) : undefined }, timeoutMs)
     const result = await r.json().catch(() => ({}))
+    if (r.status === 401) {
+        localStorage.removeItem('ghanti_token')
+        location.replace('login.html')
+        throw Error('Your session expired. Please sign in again.')
+    }
     if (!r.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'Check the entered values.')
     return result
 }
