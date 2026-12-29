@@ -20,7 +20,7 @@ def test_trace_renderer_is_timeline_not_table_or_pre():
         assert "trace-detail" in source and "trace-dot" in source
         # old plain-line trace rendering is gone
         assert "'['+t.step+'] '" not in source
-        assert "createElement('pre')" not in source.split("Trace:")[1].split("function render()")[0]
+        assert "createElement('pre')" not in source.split("function renderTraces(rows)")[1].split("function render()")[0]
 
 
 def test_trace_categories_colour_coded():

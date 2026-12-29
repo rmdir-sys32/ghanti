@@ -6,11 +6,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ghanti Dashboard</title>
   <link rel="icon" href="/ui/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="dashboard.css?v=device-align-2">
+  <link rel="stylesheet" href="dashboard.css?v=picker-3">
   <link rel="stylesheet" href="vendor/driver/driver.css">
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
-  <link rel="stylesheet" href="dashboard.css?v=device-align-2">
-</head>
+  <link rel="stylesheet" href="dashboard.css?v=picker-3">
+<link rel="stylesheet" href="pagination.css"><script src="pagination.js"></script></head>
 
 <body class="booting">
   <div class="wrap">
@@ -19,11 +19,11 @@
           aria-label="Toggle navigation" aria-controls="navigation"><i class="ph ph-list"></i></button></div>
       <nav id="navigation">
         <a href="#calls"><i class="ph ph-phone"></i><span>Calls</span></a>
-        <a href="#conversations"><i class="ph ph-chat-circle-text"></i><span>Conversations</span></a>
         <a href="#connect"><i class="ph ph-link"></i><span>Connect</span></a>
         <a href="#api-keys"><i class="ph ph-key"></i><span>API keys</span></a>
         <a href="#settings"><i class="ph ph-gear"></i><span>Settings</span></a>
         <!-- <button type="button" class="tour-btn" id="tourBtn"><i class="ph ph-compass"></i>Tour</button> -->
+        <a id="traceNav" href="#traces" hidden title="Traces" aria-label="Traces"><i class="ph ph-activity"></i><span>Traces</span></a>
         <a href="login.html" id="logout"><i class="ph ph-sign-out"></i><span>Logout</span></a>
       </nav>
       <a class="profile" href="#settings"><span class="avatar">G</span>
@@ -32,12 +32,12 @@
     </aside>
     <main>
       <div class="tools"><button type="button" id="tourBtn" aria-label="Replay dashboard tour"
-          title="Replay dashboard tour" data-icon="CircleHelp"></button><a href="#conversations"
+          title="Replay dashboard tour" data-icon="CircleHelp"></button><a href="#calls"
           aria-label="Call activity" data-icon="Bell"></a><a href="#settings" aria-label="Owner settings"
           class="avatar">G</a></div>
       <div id="bootSkeleton" aria-label="Loading dashboard"><span></span><span></span><span></span></div>
       <div class="page-title">
-        <h1>Call log</h1>
+        <h1>Calls</h1>
         <button type="button" class="secondary" id="copyGuide" data-icon="Copy">Copy page</button>
       </div>
       <p class="intro" hidden></p>
@@ -47,6 +47,16 @@
 
 
 
+      </section>
+      <section id="traces" hidden>
+        <p class="trace-access"><i class="ph ph-crown" aria-hidden="true"></i> Only visible with a Super Admin account</p>
+        <h3>Select a call</h3>
+        <details id="tracePicker">
+          <summary><span id="traceCall">Loading calls...</span><i class="ph ph-caret-down" aria-hidden="true"></i></summary>
+          <input type="search" id="traceSearch" aria-label="Search calls" placeholder="Search by summary, agent or date">
+          <div id="traceOptions" aria-label="Calls" role="group"></div>
+        </details>
+        <div id="traceEvents"></div>
       </section>
       <div id="callsList">
         <div class="log-head"><span class="log-actions"><span class="log-count">Loading</span><a class="primary"
@@ -345,7 +355,7 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><button type="button" aria-la
           <strong>Related pages</strong>
           <a href="#api-keys">API keys</a>
           <a href="#settings">Phone settings</a>
-          <a href="#calls">Call log</a>
+          <a href="#calls">Calls</a>
         </div>
 
       </div>
@@ -464,7 +474,7 @@ You: Is it safe to deploy now?"></textarea>
     </main>
   </div>
   <script src="vendor/driver/driver.js.iife.js"></script>
-  <script src="dashboard.js?v=otp-only-5"></script>
+  <script src="dashboard.js?v=picker-3"></script>
   <script>
       // IIFE: inline names (verifyBusy etc.) must not collide with
       // dashboard.js globals; a duplicate let killed this whole script
@@ -639,7 +649,7 @@ You: Is it safe to deploy now?"></textarea>
                 { element: '#otp', popover: { title: 'Enter the code', description: 'Enter the code from the call and select Verify. Your dashboard opens after that.' } }
               ]
             } else {
-              steps = [['#calls', 'Call log', 'See who called and what happened.'], ['#conversations', 'Conversations', 'Open a call to read the conversation.'], ['#connect', 'Connect', 'Find the connection details for your coding agent or webhook.'], ['#api-keys', 'API keys', 'Generate a key for your agent here. Delete it and it stops working at once.']]
+              steps = [['#calls', 'Calls', 'Open a call to read the conversation and see what happened.'], ['#connect', 'Connect', 'Find the connection details for your coding agent or webhook.'], ['#api-keys', 'API keys', 'Generate a key for your agent here. Delete it and it stops working at once.']]
                 .map(([hash, title, description]) => ({ element: 'main h1', popover: { title, description }, onHighlightStarted: () => go(hash) }))
             }
             await new Promise(res => setTimeout(res, 350))
@@ -666,7 +676,9 @@ You: Is it safe to deploy now?"></textarea>
               if (!r.ok) throw new Error('Could not load API keys.')
               const keys = (await r.json()).keys || []
               body.replaceChildren()
+              const wrap = body.closest('.table-wrap')
               if (!keys.length) {
+                paginateTable(wrap, body.closest('table'))
                 const tr = document.createElement('tr'), td = document.createElement('td')
                 td.colSpan = 6; td.className = 'empty'; td.textContent = 'No API keys yet.'
                 tr.append(td); body.append(tr); return
@@ -703,6 +715,7 @@ You: Is it safe to deploy now?"></textarea>
                 }
                 body.append(tr)
               }
+              paginateTable(wrap, body.closest('table'))
             } catch (e) {
               document.getElementById('apiKeysResult').textContent = e.message
             } finally { window.__apiKeysAt = Date.now() }

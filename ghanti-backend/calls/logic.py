@@ -261,6 +261,7 @@ def settings_view(owner):
     return {
         # Who is signed in (Settings shows this read-only).
         "email": owner or "",
+        "can_view_traces": owner in config.ADMIN_EMAILS,
         # Saved name, else User-<last5> fallback.
         "owner_name": snapshot["name"] or verification.fallback_username(owner),
         "owner_phone_set": bool(phone_number),

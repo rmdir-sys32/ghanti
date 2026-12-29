@@ -9,6 +9,7 @@ handled by calls/ask.py.
 
 from fastapi import APIRouter, Header, HTTPException, Request
 import db
+import config
 from auth.logic import jwt_email
 from calls import verification
 from schemas import CallRequest, SettingsRequest
@@ -40,10 +41,17 @@ async def receive_sarvam_result(request: Request):
     return call_service.sarvam_result(await request.json())
 
 
+def _history_row(row, owner, authorization):
+    if owner in config.ADMIN_EMAILS and authorization and not authorization.strip().split()[-1].startswith("gh_"):
+        return row
+    return {key: value for key, value in row.items() if key != "trace"}
+
+
 @router.get("/api/calls")
 def list_calls(authorization: str = Header(default=""), x_api_key: str = Header(default="")):
     """Return the signed-in user's own call history, newest first."""
-    return call_service.list_calls(verification.identity(authorization or x_api_key))
+    owner = verification.identity(authorization or x_api_key)
+    return [_history_row(row, owner, authorization) for row in call_service.list_calls(owner)]
 
 
 @router.get("/api/calls/{call_id}")
@@ -53,7 +61,8 @@ def get_call(call_id: str, authorization: str = Header(default=""), x_api_key: s
     Another user's call is 404. The MCP wait_for_result tool polls
     this (with the personal agent key) while a call is running.
     """
-    return call_service.get_call(call_id, verification.identity(authorization or x_api_key))
+    owner = verification.identity(authorization or x_api_key)
+    return _history_row(call_service.get_call(call_id, owner), owner, authorization)
 
 
 @router.delete("/api/calls/{call_id}")

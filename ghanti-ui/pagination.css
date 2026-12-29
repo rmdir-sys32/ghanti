@@ -1,0 +1,11 @@
+.table-pages:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 16px auto;
+    font-size: 14px;
+}
+.table-pages button { width: auto; min-height: 40px; padding: 8px 12px; }
+.table-pages button:disabled { opacity: .5; cursor: default; }

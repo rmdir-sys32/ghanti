@@ -62,7 +62,7 @@ def test_call_always_rings_no_conditions():
 def test_dashboard_hides_admin_and_has_logout():
     html=c.get("/ui/dashboard.html").text
     js=c.get("/ui/dashboard.js").text
-    assert "admin" not in html.lower() and "console" not in html.lower()
+    assert 'href="console.html"' not in html and 'id="traceNav" href="#traces" hidden' in html
     assert 'id="logout"' in html and "Logout" in html and "removeItem" in js
     assert c.get("/ui/console.html").status_code==200
 def test_calls_used_counts_actual_calls_only_no_limit():
@@ -121,12 +121,17 @@ def test_dotenv_file_is_loaded():
     assert hasattr(config,"_load_dotenv_file")
     example=(config.ROOT/".env.example").read_text()
     assert "GHANTI_ENV=dev" in example
-def test_simulate_trace_saved_in_db_and_retrieved():
+def test_simulate_trace_saved_in_db_and_retrieved(monkeypatch):
     d=c.post("/api/simulate",json={"summary":"Login done","question":"Deploy now?","conversation":"You: What is in app.py?\nYou: Yes deploy it","coding_agent_answer":"FastAPI routes"}).json()
     steps=[t["step"] for t in d["trace"]]
     assert steps==["trigger_received","voice_agent","call_record","tool_call","pending_question","tool_result","user_response","done"], steps
     assert all(t["created_at"] and t["detail"] for t in d["trace"])
-    # Same trace later, from DB record (dashboard View), and in list
+    import config
+    monkeypatch.setattr(config, "ADMIN_EMAILS", set())
+    assert "trace" not in c.get("/api/calls/"+d["call_id"]).json()
+    assert all("trace" not in row for row in c.get("/api/calls").json())
+    monkeypatch.setattr(config, "ADMIN_EMAILS", {test_owner})
+    assert c.get("/api/settings").json()["can_view_traces"]
     saved=c.get("/api/calls/"+d["call_id"]).json()
     assert saved["trace"]==d["trace"]
     listed=[x for x in c.get("/api/calls").json() if x["id"]==d["call_id"]][0]
@@ -156,7 +161,7 @@ def test_real_call_path_trace_with_mocked_sarvam(monkeypatch=None):
         # Webhook trace appended to same DB trace
         c.post("/webhook/sarvam",json={"attempt_id":"attempt-test-1","status":"completed","duration":"30","final_agent_variables":{"user_response":"Yes"},"interaction_transcript":[{"role":"user","en_text":"Yes"}]})
         saved=c.get("/api/calls/"+d["id"]).json()
-        assert [t["step"] for t in saved["trace"]][-2:]==["webhook_received","transcript_saved"]
+        assert [t["step"] for t in db.load_trace(saved["id"])][-2:]==["webhook_received","transcript_saved"]
         assert saved["user_response"]=="Yes"
     finally:
         logic.place_sarvam_call=original
@@ -164,7 +169,7 @@ def test_dashboard_shows_saved_trace():
     # Dashboard loads its script and keeps saved trace rendering.
     html=c.get("/ui/dashboard.html").text
     js=c.get("/ui/dashboard.js").text
-    assert 'dashboard.js' in html and "Trace" in js and "Saved in DB" in js and "c.trace" in js
+    assert 'dashboard.js' in html and "Trace" in js and "Only visible with a Super Admin account" in html and "renderTraces" in js
 def test_sample_and_simulate_report_saved_db():
     # User must see which DB file got the row (dev vs prod confusion)
     health=c.get("/health").json()
@@ -173,7 +178,7 @@ def test_sample_and_simulate_report_saved_db():
     assert c.get("/api/calls/"+sample["id"]).status_code==200
     sim=c.post("/api/simulate",json={"summary":"x","question":"y?","conversation":"You: yes"}).json()
     assert sim["env"]==health["env"] and sim["db"]==health["db"]
-    assert c.get("/api/calls/"+sim["call_id"]).json()["trace"]
+    assert "trace" not in c.get("/api/calls/"+sim["call_id"]).json()
     console=c.get("/ui/console.html").text
     assert "setInterval" not in console and "refreshTables" in console
 def test_no_second_call_or_test_while_one_running():

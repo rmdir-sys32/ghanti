@@ -36,7 +36,8 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
     catch (e) { throw Error(e.name === 'AbortError' ? 'Server is taking too long. Please try again.' : 'Could not reach the server. Please try again.') }
     finally { clearTimeout(timer) }
 }
-let page, calls = null, settings = {}, sample = false, error = false
+let awaitingOutcome = false
+let page, calls = null, settings = {}, error = false
 // Marker: inline dashboard.html fallbacks only run when this main
 // script is missing/stale; otherwise both used to fetch settings.
 window.ghantiMainLoaded = true
@@ -85,7 +86,11 @@ function tourUser() {
     } catch { return null }
 }
 
+let canViewTraces = false
 function updateOnboarding(profile) {
+    canViewTraces = profile.can_view_traces === true
+    $('traceNav').hidden = !canViewTraces
+    if (!canViewTraces && page === 'traces') route()
     const ready = Boolean(profile.owner_name?.trim() && profile.owner_phone_set)
     profileKnown = true
     document.body.classList.remove('booting')
@@ -109,8 +114,7 @@ function updateOnboarding(profile) {
     if (!wasReady) route()
     if (tourShown || !user) return
     tourShown = startTour('ghanti-tour-v1:' + user, [
-        ['calls', 'Call log', 'See who called and what happened.'],
-        ['conversations', 'Conversations', 'Open a call to read the conversation.'],
+        ['calls', 'Calls', 'Open a call to read the conversation and see what happened.'],
         ['connect', 'Connect', 'Find the connection details for your coding agent or webhook.'],
         ['api-keys', 'API keys', 'Generate a key for your agent here. Delete it and it stops working at once.']
     ].map(([section, title, description]) => ({
@@ -122,20 +126,21 @@ function updateOnboarding(profile) {
 
 function route() {
     if (!profileKnown) return // boot skeleton stays until settings known
+    if (!canViewTraces && location.hash === '#traces') history.replaceState(null, '', '#calls')
+    if (location.hash === '#conversations') history.replaceState(null, '', '#calls')
     page = profileReady ? location.hash.slice(1) : 'settings'
-    if (!['settings', 'test', 'calls', 'connect', 'conversations', 'api-keys'].includes(page)) page = 'calls'
-    for (const id of ['settings', 'test', 'calls', 'connect', 'callsList', 'api-keys']) {
-        $(id).hidden = !(id === page || id === 'callsList' && ['calls', 'conversations'].includes(page))
+    if (!['settings', 'test', 'traces', 'calls', 'connect', 'api-keys'].includes(page)) page = 'calls'
+    for (const id of ['settings', 'test', 'traces', 'calls', 'connect', 'callsList', 'api-keys']) {
+        $(id).hidden = !(id === page || id === 'callsList' && page === 'calls')
     }
     document.querySelectorAll('nav a').forEach(a => {
         if (a.hash === '#' + page) a.setAttribute('aria-current', 'page')
         else a.removeAttribute('aria-current')
     })
-    document.querySelector('h1').textContent = ({ calls: 'Your agent can reach you', test: 'Test call', settings: 'Settings', connect: 'Connect', conversations: 'Conversations', 'api-keys': 'API keys' })[page]
+    document.querySelector('h1').textContent = ({ calls: 'Calls', traces: 'Traces', test: 'Test call', settings: 'Settings', connect: 'Connect', 'api-keys': 'API keys' })[page]
     document.querySelector('.intro').hidden = page !== 'calls'
     if (mobile.matches) collapse(true)
     $('feedback').textContent = ''
-    if (page === 'calls') document.querySelector('h1').textContent = 'Call log'
     if (page === 'api-keys' && window.loadApiKeys) window.loadApiKeys()
     render()
     window.scrollTo(0, 0)
@@ -144,7 +149,7 @@ window.onhashchange = route
 let viewing = null
 
 // Trace logs: structured timeline (not a table). One renderer for the
-// Calls -> View trace and the text-test output, so both read the same.
+// The Traces page and the text-test output, so both read the same.
 // Colour = step category; detail/time/step are set with textContent only.
 function traceCategory(step) {
     const s = String(step || '').toLowerCase()
@@ -178,17 +183,29 @@ function renderTrace(steps, emptyText) {
     return listEl
 }
 
+function callOutcome(call, now = Date.now() / 1000) {
+    const status = String(call.status || '').toLowerCase().replace(/[ -]/g, '_')
+    if (['calling', 'pending'].includes(status)) {
+        if (call.user_response || call.transcript?.length) return 'Connected'
+        return now - call.created_at < 300 ? '' : 'Failed'
+    }
+    if (['busy', 'no_answer', 'noanswer', 'unanswered', 'not_answered', 'rejected'].includes(status)) return 'No answer'
+    if (['connected', 'completed', 'answered', 'success', 'successful'].includes(status)) return 'Connected'
+    if (['dry_run', 'simulated'].includes(status)) return status.replace('_', ' ')
+    return 'Failed'
+}
+
 function renderChat(c, list) {
     list.replaceChildren()
     const head = document.createElement('div'); head.className = 'log-head'
     head.innerHTML = '<button class="secondary view" type="button">&lsaquo; Back to calls</button><span></span>'
     head.querySelector('button').onclick = () => { viewing = null; render() }
-    head.lastChild.textContent = [(c.status || '').replaceAll('_', ' '), c.created_at && new Date(c.created_at * 1000).toLocaleString(undefined, {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' \u00b7 ')
+    head.lastChild.textContent = [callOutcome(c), c.created_at && new Date(c.created_at * 1000).toLocaleString(undefined, {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' \u00b7 ')
     const title = document.createElement('div'); title.className = 'chat-title'
     title.innerHTML = '<b></b><small></small>'
     title.querySelector('b').textContent = c.summary || c.agent_name || 'Ghanti call'
     title.querySelector('small').textContent = c.question || ''
-    const chat = document.createElement('div'); chat.className = 'chat'
+    const chat = document.createElement('div'); chat.className = 'chat'; chat.tabIndex = 0; chat.setAttribute('role', 'region'); chat.setAttribute('aria-label', 'Call transcript')
     let msgs = (Array.isArray(c.transcript) ? c.transcript : []).map(t => ({ role: t.role || 'agent', text: t.en_text || t.text || '' })).filter(m => m.text)
     if (!msgs.length && c.user_response && /^(Assistant|Agent|You|User):/m.test(c.user_response)) msgs = c.user_response.split('\n').map(line => { const m = line.match(/^(Assistant|Agent|You|User):\s*(.*)$/); return m ? { role: m[1], text: m[2] } : { role: 'agent', text: line } }).filter(m => m.text)
     if (!msgs.length) {
@@ -205,14 +222,94 @@ function renderChat(c, list) {
         chat.append(row)
     }
     list.append(head, title, chat)
-    // Trace: real steps saved in DB (call_traces), structured timeline.
-    const traceHead = document.createElement('div'); traceHead.className = 'chat-title'
-    traceHead.innerHTML = '<b>Trace</b><small>Saved in DB, in order</small>'
-    list.append(traceHead, renderTrace(c.trace, 'No trace saved for this call yet.'))
 }
+
+function fillDeviceIcon(source, c) {
+    source.setAttribute('role', 'img')
+    const method = (c.source || '').toLowerCase()
+    const name = (c.agent_name || '').trim()
+    const clients = [
+        [/claude.*code/i, 'Claude Code', 'claude-code-color.svg'],
+        [/claude/i, 'Claude', 'claude-color.svg'],
+        [/codex/i, 'Codex', 'codex-color.svg'],
+        [/cursor/i, 'Cursor', 'cursor.svg'],
+        [/chatgpt|openai/i, 'ChatGPT', 'openai.svg']
+    ]
+    const client = clients.find(([pattern]) => pattern.test(name))
+    source.className = 'device-label'
+    if (method === 'webhook') {
+        source.innerHTML = icon('Link2')
+        source.title = 'Webhook'; source.setAttribute('aria-label', 'Webhook')
+    } else {
+        const label = method === 'ui' ? 'Dashboard' : client ? client[1] : 'MCP client'
+        if (method === 'ui') source.innerHTML = icon('Phone')
+        else {
+            const img = document.createElement('img')
+            img.src = 'vendor/client-icons/' + (client ? client[2] : 'mcp.svg')
+            img.alt = ''
+            img.width = img.height = 18
+            source.append(img)
+        }
+        source.title = label; source.setAttribute("aria-label", label)
+    }
+}
+
+function renderTraces(rows) {
+    const picker = $('tracePicker'), trigger = picker.querySelector('summary')
+    const search = $('traceSearch'), options = $('traceOptions'), output = $('traceEvents')
+    picker.hidden = !rows.length
+    if (!rows.length) {
+        output.textContent = error ? 'Could not load traces.' : calls ? 'No calls yet.' : 'Loading...'
+        return
+    }
+    const format = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    const selected = rows.find(c => String(c.id) === picker.dataset.call) || rows[0]
+    function describe(call, element) {
+        const title = document.createElement('strong'), meta = document.createElement('small')
+        title.textContent = call.summary || call.agent_name || 'Untitled call'
+        title.title = title.textContent
+        const device = document.createElement('span')
+        fillDeviceIcon(device, call)
+        meta.append(device)
+        if (call.created_at) meta.append(format.format(call.created_at * 1000))
+        element.replaceChildren(title, meta)
+    }
+    function choose(call) {
+        picker.dataset.call = call.id
+        describe(call, $('traceCall'))
+        output.replaceChildren(renderTrace(call.trace, 'No trace saved for this call yet.'))
+    }
+    function filter() {
+        const query = search.value.trim().toLowerCase()
+        options.replaceChildren()
+        for (const call of rows) {
+            const button = document.createElement('button')
+            button.type = 'button'
+            describe(call, button)
+            if (![call.summary, call.agent_name, call.source, button.textContent].join(' ').toLowerCase().includes(query)) continue
+            button.setAttribute('aria-pressed', String(String(call.id) === picker.dataset.call))
+            button.onclick = () => { choose(call); picker.open = false; trigger.focus() }
+            options.append(button)
+        }
+        if (!options.childElementCount) options.textContent = 'No matching calls.'
+        options.scrollTop = 0
+    }
+    choose(selected)
+    search.oninput = filter
+    picker.ontoggle = () => {
+        if (picker.open) { search.value = ''; filter(); search.focus({preventScroll:true}) }
+    }
+    picker.onkeydown = e => {
+        if (e.key === 'Escape') { picker.open = false; trigger.focus() }
+    }
+    if (picker.open) filter()
+}
+
 function render() {
+    awaitingOutcome = (calls || []).some(call => !callOutcome(call))
     const list = $('callsList'), rows = [...(calls || [])]
-    if (sample && page === 'conversations') rows.unshift({ id: 'sample', summary: 'Sample transcript', status: 'Example', user_response: 'Assistant: Hi Tabish, MVP working. Deploy now?\nYou: Yes, deploy it.\nAssistant: Got it.' })
+    if (list.nextElementSibling?.classList.contains('table-pages')) list.nextElementSibling.remove()
+    if (page === 'traces' && canViewTraces) return renderTraces(rows)
     if (viewing && calls) { const current = rows.find(c => String(c.id) === String(viewing)); if (current) { renderChat(current, list); return } viewing = null }
     list.replaceChildren()
     const head = document.createElement('div'); head.className = 'log-head'
@@ -229,41 +326,19 @@ function render() {
         tr.append(td); body.append(tr); return
     }
     for (const c of rows) {
-        const status = (c.status || '').replaceAll('_', ' ')
+        const status = callOutcome(c)
         const tr = document.createElement('tr')
         tr.className = "call-row"
         tr.innerHTML = '<td><b></b><small></small></td><td></td><td><span class="status-badge"></span></td><td></td><td></td><td><div class="call-actions"><button class="secondary view" type="button">View</button><button class="secondary delete" type="button" title="Delete call" aria-label="Delete call"><i class="ph ph-trash" aria-hidden="true"></i></button></div></td>'
         tr.querySelector('b').textContent = c.summary || c.agent_name || 'Ghanti call'
         const source = tr.querySelector('small')
         tr.children[1].replaceChildren(source)
-        source.className = 'source-badge'
-        const method = (c.source || '').toLowerCase()
-        const name = (c.agent_name || '').trim()
-        const clients = [
-            [/claude.*code/i, 'Claude Code', 'claude-code-color.svg'],
-            [/claude/i, 'Claude', 'claude-color.svg'],
-            [/codex/i, 'Codex', 'codex-color.svg'],
-            [/cursor/i, 'Cursor', 'cursor.svg'],
-            [/chatgpt|openai/i, 'ChatGPT', 'openai.svg']
-        ]
-        const client = clients.find(([pattern]) => pattern.test(name))
-        source.className = 'device-label'
-        if (method === 'webhook') {
-            source.innerHTML = icon('Link2')
-            source.title = 'Webhook'; source.setAttribute('aria-label', 'Webhook')
-        } else {
-            const label = method === 'ui' ? 'Dashboard' : client ? client[1] : 'MCP client'
-            if (method === 'ui') source.innerHTML = icon('Phone')
-            else {
-                const img = document.createElement('img')
-                img.src = 'vendor/client-icons/' + (client ? client[2] : 'mcp.svg')
-                img.alt = ''
-                img.width = img.height = 18
-                source.append(img)
-            }
-            source.title = label; source.setAttribute("aria-label", label)
-        }
-        const badge = tr.querySelector('.status-badge'); badge.textContent = status || '\u2014'; badge.classList.add(/fail|error/i.test(status) ? 'failed' : /calling|pending/i.test(status) ? 'pending' : /complete|success/i.test(status) ? 'default' : 'outline')
+        fillDeviceIcon(source, c)
+        const badge = tr.querySelector('.status-badge')
+        badge.textContent = status || '\u2014'
+        badge.classList.add(status === 'Failed' ? 'failed' : status === 'Connected' ? 'default' : 'outline')
+        if (!status) badge.title = 'Waiting for the call result'
+        if (status === 'Failed' && ['calling', 'pending'].includes(c.status)) badge.title = 'No result received within five minutes'
         tr.children[3].textContent = tableDate(c.created_at)
         tr.children[4].textContent = c.user_response || '\u2014'
         const btn = tr.querySelector('.view')
@@ -276,6 +351,7 @@ function render() {
         del.onclick = async () => { if (!confirm('Delete this call from the log? Its trace will also be deleted.')) return; const restore = setBusy(del, ''); if (!restore) return; try { const r = await fetchWithTimeout('/api/calls/' + encodeURIComponent(c.id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + localStorage.ghanti_token } }, 30000); if (!r.ok) throw Error('Delete failed'); calls = (calls || []).filter(x => String(x.id) !== String(c.id)); if (String(viewing) === String(c.id)) viewing = null; render() } catch (e) { alert(e.message) } finally { restore() } }
         body.append(tr)
     }
+    if (page === 'calls') paginateTable(list, table)
 }
 async function api(path, data, timeoutMs = 30000) {
     const r = await fetchWithTimeout('/api/' + path, { method: data ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.ghanti_token }, body: data ? JSON.stringify(data) : undefined }, timeoutMs)
@@ -302,7 +378,7 @@ async function load(force = false) {
             // Saved-number line updates even when nothing else changed, so a
             // verify success is visible without waiting for another change.
             $('ownerStatus').textContent = s.owner_phone_set ? 'Saved ' + s.owner_phone_masked : 'No phone saved'
-            if (!error && JSON.stringify([settings, calls]) === JSON.stringify([s, rows])) return
+            if (!error && !(awaitingOutcome && !rows.some(call => !callOutcome(call))) && JSON.stringify([settings, calls]) === JSON.stringify([s, rows])) return
             settings = s; calls = rows; error = false
             if ($('currentName')) $('currentName').textContent = s.owner_name && !/^User-[0-9a-f]{5}$/.test(s.owner_name) ? s.owner_name : 'No name set'
             if ($('name') && $('nameEditor')?.hidden && s.owner_name && !/^User-[0-9a-f]{5}$/.test(s.owner_name)) $('name').value = s.owner_name
@@ -400,7 +476,7 @@ function hardcoded() {
   $('simAnswer').value = ''
   $('simText').focus()
 }
-async function simulate() { await withBusy(async () => { $('simOut').textContent = 'Running...'; try { const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 45000); let r; try { r = await fetch('/api/simulate', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.ghanti_token }, body: JSON.stringify({ client_name: $('simClientName').value, summary: $('summary').value || 'Login and dashboard done', question: $('question').value || 'Deploy now?', context: $('context').value, conversation: $('simText').value, coding_agent_answer: $('simAnswer').value }) }) } finally { clearTimeout(timer) } const d = await r.json(); if (!r.ok) throw Error(d.detail || 'Text test failed'); let saved = d; try { const r2 = await fetchWithTimeout('/api/calls/' + encodeURIComponent(d.call_id), { headers: { Authorization: 'Bearer ' + localStorage.ghanti_token } }, 30000); if (r2.ok) saved = await r2.json() } catch (e) { } const simOut = $('simOut'); simOut.replaceChildren(renderTrace(saved.trace || d.trace, 'No trace saved for this text test.')); const simMeta = document.createElement('div'); simMeta.className = 'trace-meta-note'; simMeta.textContent = 'Saved call_id=' + d.call_id + '. See it later: Calls -> View -> Trace. Tool calls: ' + JSON.stringify(d.tool_calls) + '. Your reply to coding agent: ' + (d.user_response || '(none)'); simOut.append(simMeta); await load(true) } catch (e) { $('simOut').textContent = 'Failed: ' + (e.name === 'AbortError' ? 'Text test timed out (45s). Please try again.' : e.message) } }) }
+async function simulate() { await withBusy(async () => { $('simOut').textContent = 'Running...'; try { const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 45000); let r; try { r = await fetch('/api/simulate', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.ghanti_token }, body: JSON.stringify({ client_name: $('simClientName').value, summary: $('summary').value || 'Login and dashboard done', question: $('question').value || 'Deploy now?', context: $('context').value, conversation: $('simText').value, coding_agent_answer: $('simAnswer').value }) }) } finally { clearTimeout(timer) } const d = await r.json(); if (!r.ok) throw Error(d.detail || 'Text test failed'); let saved = d; try { const r2 = await fetchWithTimeout('/api/calls/' + encodeURIComponent(d.call_id), { headers: { Authorization: 'Bearer ' + localStorage.ghanti_token } }, 30000); if (r2.ok) saved = await r2.json() } catch (e) { } const simOut = $('simOut'); simOut.replaceChildren(renderTrace(saved.trace || d.trace, 'No trace saved for this text test.')); const simMeta = document.createElement('div'); simMeta.className = 'trace-meta-note'; simMeta.textContent = 'Saved call_id=' + d.call_id + '. Tool calls: ' + JSON.stringify(d.tool_calls) + '. Your reply to coding agent: ' + (d.user_response || '(none)'); simOut.append(simMeta); await load(true) } catch (e) { $('simOut').textContent = 'Failed: ' + (e.name === 'AbortError' ? 'Text test timed out (45s). Please try again.' : e.message) } }) }
 route(); load().then(syncRunButtons) // no polling: load once, refresh after actions
 
 // Refresh active operations after a reload or while another tab is running one.

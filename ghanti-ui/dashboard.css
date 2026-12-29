@@ -976,7 +976,7 @@ code {
 	white-space: nowrap;
 }
 
-/* Call log never collapses: full table in loading, empty and error states. */
+/* Calls never collapse: full table in loading, empty and error states. */
 #callsList {
 	container-type: inline-size;
 }
@@ -1244,7 +1244,7 @@ button[aria-busy="true"] {
 	margin: 8px 0 14px;
 }
 
-/* Calls and conversations share the available width beside the sidebar. */
+/* Calls use the available width beside the sidebar. */
 #callsList .log-head {
 	padding: 12px 18px;
 }
@@ -2855,3 +2855,24 @@ button[aria-busy="true"] {
 #currentNameRow strong { overflow-wrap: anywhere; }
 #nameActions { margin-top: 10px; }
 #nameResult:empty { display: none; }
+
+#callsList .chat { max-height: 60dvh; overflow-y: auto; overflow-wrap: anywhere; }
+#traces { max-width: 820px; margin-inline: auto; }
+.trace-access { display:flex; align-items:center; gap:9px; color:#765315; background:#fff7e5; padding:10px 14px; border-radius:10px; font-size:14px; margin:0 0 22px; }
+.trace-access i { font-size:18px; }
+#tracePicker { margin:10px 0 24px; border:1px solid #d7d8df; border-radius:13px; background:white; min-width:0; }
+#tracePicker[open] { box-shadow:0 6px 22px #1515220d; }
+#tracePicker summary { display:flex; align-items:center; gap:12px; cursor:pointer; padding:14px 16px; list-style:none; }
+#tracePicker summary::-webkit-details-marker { display:none; }
+#tracePicker[open] summary i { transform:rotate(180deg); }
+#traceCall { flex:1; min-width:0; }
+#tracePicker strong, #tracePicker small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#tracePicker strong { font-size:15px; font-weight:600; }
+#tracePicker .device-label { display:inline-flex; align-items:center; justify-content:center; flex:0 0 18px; }
+#tracePicker .device-label :is(img,svg) { display:block; width:18px; height:18px; }
+#tracePicker small { display:flex; align-items:center; gap:7px; margin-top:4px; color:#646575; font-size:13px; font-weight:400; }
+#traceSearch { width:calc(100% - 24px); margin:0 12px 8px; box-sizing:border-box; }
+#traceOptions { max-height:min(38dvh,340px); overflow:auto; padding:6px; color:#646575; }
+#traceOptions button { display:block; width:100%; height:auto; text-align:left; padding:11px 12px; border:0; border-radius:9px; background:white; color:#17171b; }
+#traceOptions button:hover, #traceOptions button:focus-visible { background:#f5f5f8; }
+#traceOptions button[aria-pressed=true] { background:#fff0f3; color:#b40023; }

@@ -64,3 +64,42 @@ assert.equal(removed, true)
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_calls_is_the_only_history_page():
+    html = (UI / "dashboard.html").read_text(encoding="utf8")
+    js = (UI / "dashboard.js").read_text(encoding="utf8")
+    assert 'href="#conversations"' not in html
+    assert '<h1>Calls</h1>' in html
+    assert "if (location.hash === '#conversations') history.replaceState(null, '', '#calls')" in js
+    assert "calls: 'Calls'" in js
+
+def test_call_outcomes_and_pagination():
+    js = (UI / 'dashboard.js').read_text(encoding='utf8')
+    outcome = js[js.index('function callOutcome'):js.index('function renderChat')]
+    pager = (UI / 'pagination.js').read_text(encoding='utf8')
+    subprocess.run(['node', '-e', outcome + pager + '''
+const assert = require('node:assert/strict')
+assert.equal(callOutcome({status:'busy'}), 'No answer')
+assert.equal(callOutcome({status:'completed'}), 'Connected')
+assert.equal(callOutcome({status:'calling',created_at:1}, 299), '')
+assert.equal(callOutcome({status:'calling',created_at:1}, 301), 'Failed')
+assert.equal(callOutcome({status:'calling',transcript:['Hi']}), 'Connected')
+global.document = {createElement: () => ({children:[{}, {}, {}]})}
+const host = {after() {}}
+const body = {replaceChildren(...rows) { this.rows = rows }}
+function draw(n) {
+    body.rows = Array.from({length:n}, (_,i)=>i)
+    return paginateTable(host, {tBodies:[body]}).children
+}
+const [prev,label,next] = draw(21)
+assert.equal(body.rows.length,10)
+assert(prev.disabled)
+next.onclick()
+assert.equal(body.rows[0],10)
+next.onclick()
+assert.deepEqual(body.rows,[20])
+assert(next.disabled)
+assert.equal(draw(20)[1].textContent,'Page 2 of 2')
+assert.equal(draw(10)[1].textContent,'Page 1 of 1')
+'''], check=True)
