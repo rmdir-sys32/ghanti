@@ -21,3 +21,34 @@ def test_mobile_keys_are_labeled_and_do_not_require_a_wide_table():
     assert "min-width: 0" in mobile
     for label in ("Key", "Label", "Created", "Last used", "Status", "Action"):
         assert f'content: "{label}"' in mobile
+
+
+def test_landing_auth_forms_submit_to_the_correct_endpoint():
+    import re
+    import subprocess
+
+    landing = (UI / "landing.html").read_text(encoding="utf8")
+    login = (UI / "login.html").read_text(encoding="utf8")
+    script = login.split("<script>")[-1].split("</script>")[0]
+    for label, endpoint in [("Sign up", "signup"), ("Sign in", "login")]:
+        path = re.search(r'<a href="([^"]+)"><button type="button">' + label, landing)[1]
+        subprocess.run(["node", "-e", """
+            const assert = require('node:assert/strict')
+            const location = new URL(process.argv[1], 'http://localhost')
+            const history = {replaceState(a,b,url){location.href=url}}
+            const mainBtn={}, toggle={}, msg={}, nameField={}
+            const document={getElementById:id=>{assert.equal(id,'name');return nameField}}
+        """ + script + """
+            let submitted
+            post = path => { submitted = path }
+            function check(expected) {
+                assert.equal(nameField.hidden, expected === 'login')
+                assert.equal(mainBtn.textContent, expected === 'signup' ? 'Create account' : 'Login')
+                assert.equal(location.searchParams.get('mode') || 'login', expected)
+                submit()
+                assert.equal(submitted, '/api/' + expected)
+            }
+            check(process.argv[2])
+            toggleMode()
+            check(process.argv[2] === 'signup' ? 'login' : 'signup')
+        """, path, endpoint], check=True)

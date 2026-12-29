@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Sign up opens Create account directly. Sign in opens Login. The selected form survives a refresh.
+
 - Mobile landing stickers float in empty margins beside the Ghanti name and below the hero, without covering text.
 
 - FAQ on the main and waitlist pages matches the live product: live signup, phone verification, MCP clients, webhook, personal API keys and ChatGPT OAuth, with no waitlist or quiet-hours claim.
@@ -16,7 +18,7 @@ Read bottom for pending. Only Completed / Progress.
 - Signup opens phone setup without a duplicate tour. Expired sessions return to login. API keys use labeled rows on mobile.
 
 - The Ghanti plugin includes a high-contrast icon for light and dark surfaces.
-- Each phone number stays linked to its first verified account. One verification call attempt is allowed per number per day, resetting at midnight IST.
+- Each phone number stays linked to its first verified account. The daily verification call limit is temporarily disabled.
 
 - Shared Ghanti links include Open Graph and X previews using PUBLIC_BASE_URL.
 

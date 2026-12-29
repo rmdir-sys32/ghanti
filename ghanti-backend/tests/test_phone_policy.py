@@ -7,18 +7,16 @@ from fastapi import HTTPException
 from calls import verification as v
 
 
-def test_daily_limit_applies_to_every_number(monkeypatch):
+def test_repeat_verification_calls_ignore_existing_daily_reservation(monkeypatch):
     monkeypatch.setattr(v.sarvam, "missing_config", lambda: [])
     dial = AsyncMock(return_value={"attempt_id": "mock"})
     monkeypatch.setattr(v.sarvam, "place_sarvam_call", dial)
     monkeypatch.setattr(v, "pending", {})
     phone = "+919000000005"
-    asyncio.run(v.start("first", "First", phone))
-    for account in ("first", "second"):
-        with pytest.raises(HTTPException) as error:
-            asyncio.run(v.start(account, "Name", phone))
-        assert error.value.status_code == 429
-    dial.assert_awaited_once()
+    v.db.reserve_verification_call(v.key_hash(phone))
+    for _ in range(2):
+        asyncio.run(v.start("first", "First", phone))
+    assert dial.await_count == 2
 
 
 def test_master_code_without_call(monkeypatch):

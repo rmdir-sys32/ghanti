@@ -233,7 +233,8 @@ def test_root_serves_styled_landing():
     r=c.get("/")
     assert r.status_code==200 and "Enter the era" in r.text
     assert 'href="/ui/styles.css"' in r.text and 'src="/ui/logo.svg"' in r.text
-    assert 'Sign up' in r.text and 'Sign in' in r.text and '/ui/login.html' in r.text
+    assert 'href="/ui/login.html?mode=signup"><button type="button">Sign up</button>' in r.text
+    assert 'href="/ui/login.html"><button type="button">Sign in</button>' in r.text
     assert 'Join the Waitlist' not in r.text and 'type="email"' not in r.text
     assert c.get("/ui/styles.css").status_code==200
     assert c.get("/ui/logo.svg").status_code==200

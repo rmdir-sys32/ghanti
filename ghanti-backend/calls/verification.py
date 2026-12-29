@@ -171,8 +171,6 @@ async def start(owner, name, phone):
         raise HTTPException(503, "Verification call unavailable: Sarvam is not configured on this backend (missing: " + ", ".join(missing) + "). Number not saved. Owner: set these in ghanti-backend/.env and restart the backend, or verify with the master code.")
     if await asyncio.to_thread(db.phone_used_elsewhere, owner, phone):
         raise HTTPException(409, "This phone number is already linked to another account.")
-    if not await asyncio.to_thread(db.reserve_verification_call, key_hash(phone)):
-        raise HTTPException(429, "This number has reached its daily verification call limit. Try again after midnight IST.")
     async with lock:
         now = time.monotonic()
         for old_owner in list(pending):

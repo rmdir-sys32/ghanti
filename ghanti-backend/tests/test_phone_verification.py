@@ -18,8 +18,6 @@ def account(monkeypatch):
     conn.execute("DELETE FROM phone_claims")
     conn.execute("DELETE FROM verification_daily")
     conn.commit(); conn.close()
-    # These tests exercise OTP validation independently of the daily limit.
-    monkeypatch.setattr(v.db, "reserve_verification_call", lambda _: True)
     for owner in ("alice", "bob", "stranger"):
         v.db.add_user(owner, "test-hash", "")
         conn = v.db._open_database()

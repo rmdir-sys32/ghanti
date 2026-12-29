@@ -12,7 +12,7 @@ input:focus{outline:2px solid #dd0426;outline-offset:2px}
 <body><div class="card"><div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:24px"><img src="logo.svg" width="56"><h1 style="margin:0">Ghanti</h1></div>
 <input id="name" placeholder="Name" hidden><input id="email" placeholder="Email"><input id="password" type="password" placeholder="Password">
 <button id="mainBtn" onclick="submit()">Login</button><p id="msg"></p>
-<p id="toggle">New here? <a href="#" onclick="toggleMode();return false">Create account</a></p></div>
+<p id="toggle"></p></div>
 <script>
 const API=""; // relative: same origin for everyone, never localhost
 let mode="login",busy=false;
@@ -33,6 +33,25 @@ async function post(path){
  }
  busy=false;btn.disabled=false;btn.removeAttribute('aria-busy');btn.textContent=label;document.getElementById('toggle').style.pointerEvents='';
 }
-function toggleMode(){if(busy)return;mode=mode==="login"?"signup":"login";document.getElementById('name').hidden=mode==="login";mainBtn.textContent=mode==="login"?"Login":"Create account";toggle.innerHTML=mode==="login"?'New here? <a href="#" onclick="toggleMode();return false">Create account</a>':'Already have account? <a href="#" onclick="toggleMode();return false">Login</a>'}
+function showMode(next){
+ mode=next;
+ const signup=mode==="signup";
+ document.getElementById('name').hidden=!signup;
+ mainBtn.textContent=signup?"Create account":"Login";
+ document.title=signup?"Ghanti Sign up":"Ghanti Login";
+ msg.textContent="";
+ toggle.innerHTML=signup
+  ? 'Already have an account? <a href="login.html" onclick="toggleMode();return false">Login</a>'
+  : 'New here? <a href="?mode=signup" onclick="toggleMode();return false">Create account</a>';
+}
+function toggleMode(){
+ if(busy)return;
+ const url=new URL(location.href);
+ if(mode==="login")url.searchParams.set("mode","signup");
+ else url.searchParams.delete("mode");
+ history.replaceState(null,"",url);
+ showMode(mode==="login"?"signup":"login");
+}
+showMode(new URLSearchParams(location.search).get("mode")==="signup"?"signup":"login");
 function submit(){post(mode==="login"?"/api/login":"/api/signup")}
 </script></body></html>
