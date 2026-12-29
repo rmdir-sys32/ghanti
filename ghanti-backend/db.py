@@ -292,6 +292,13 @@ def _run_migrations(connection):
     connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS id TEXT DEFAULT ''")
     connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_number TEXT DEFAULT ''")
     connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified_at INTEGER")
+    # Password reset bumps token_version to revoke old JWT sessions.
+    connection.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 0")
+    # Forgot-password tokens: SHA-256 hash only, expiry, single use.
+    connection.execute("""CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        token_hash TEXT PRIMARY KEY, user_email TEXT NOT NULL,
+        expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
+        used_at INTEGER)""")
     for (user_email,) in connection.execute(
         "SELECT email FROM users WHERE id IS NULL OR id=''"
     ).fetchall():
@@ -720,7 +727,7 @@ def get_user(email):
     """Return account dict incl. verified phone columns, or None."""
     connection = _open_database()
     row = connection.execute(
-        "SELECT email,password_hash,name,id,phone_number,phone_verified_at "
+        "SELECT email,password_hash,name,id,phone_number,phone_verified_at,token_version "
         "FROM users WHERE lower(email)=?",
         (str(email).strip().lower(),),
     ).fetchone()
@@ -734,6 +741,7 @@ def get_user(email):
         "name": row[2] or "",
         "phone_number": row[4] or "",
         "phone_verified_at": row[5],
+        "token_version": int(row[6] or 0),
     }
 
 
@@ -1081,7 +1089,7 @@ def table_rows(table_name, limit=500):
     if table_name == "api_keys":
         for row in rows:
             row["key_hash"] = "(hidden)"
-    if table_name in ("oauth_clients", "oauth_codes", "oauth_tokens"):
+    if table_name in ("oauth_clients", "oauth_codes", "oauth_tokens", "password_reset_tokens"):
         for row in rows:
             for field in ("client_secret_hash", "code_hash", "token_hash"):
                 if field in row:
@@ -1116,3 +1124,74 @@ def set(key, value):
     )
     connection.commit()
     connection.close()
+
+
+def create_password_reset_token(owner_email, token_hash, expires_at):
+    """Store a hashed reset token; older unused ones are spent."""
+    connection = _open_database()
+    try:
+        connection.execute(
+            "UPDATE password_reset_tokens SET used_at=? "
+            "WHERE lower(user_email)=?::text AND used_at IS NULL",
+            (int(time.time()), owner_email.strip().lower()))
+        connection.execute(
+            "INSERT INTO password_reset_tokens "
+            "(token_hash,user_email,expires_at,created_at) VALUES (?,?,?,?)",
+            (token_hash, owner_email.strip().lower(), int(expires_at),
+             int(time.time())))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def consume_password_reset_token(token_hash):
+    """Spend a reset token once; return owner email or None.
+
+    Unknown, expired and already-used tokens all return None, so
+    the API can answer with one message for every bad link.
+    """
+    connection = _open_database()
+    try:
+        cursor = connection.execute(
+            "UPDATE password_reset_tokens SET used_at=? "
+            "WHERE token_hash=? AND used_at IS NULL AND expires_at>=?",
+            (int(time.time()), token_hash, int(time.time())))
+        if not cursor.rowcount:
+            connection.rollback()
+            return None
+        row = connection.execute(
+            "SELECT user_email FROM password_reset_tokens WHERE token_hash=?",
+            (token_hash,)).fetchone()
+        connection.commit()
+        return row[0] if row else None
+    finally:
+        connection.close()
+
+
+def update_password_and_revoke_sessions(owner_email, password_hash):
+    """Set a new password and sign out other sessions. False if no user.
+
+    Bumping token_version invalidates old JWTs; OAuth tokens are
+    revoked too. Personal API keys keep working on purpose.
+    """
+    connection = _open_database()
+    try:
+        cursor = connection.execute(
+            "UPDATE users SET password_hash=?, "
+            "token_version=COALESCE(token_version,0)+1 WHERE lower(email)=?::text",
+            (password_hash, owner_email.strip().lower()))
+        if not cursor.rowcount:
+            connection.rollback()
+            return False
+        connection.execute(
+            "UPDATE oauth_tokens SET revoked_at=? "
+            "WHERE lower(user_email)=?::text AND revoked_at IS NULL",
+            (int(time.time()), owner_email.strip().lower()))
+        connection.execute(
+            "UPDATE password_reset_tokens SET used_at=? "
+            "WHERE lower(user_email)=?::text AND used_at IS NULL",
+            (int(time.time()), owner_email.strip().lower()))
+        connection.commit()
+        return True
+    finally:
+        connection.close()

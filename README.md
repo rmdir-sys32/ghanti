@@ -8,12 +8,12 @@ For example, a build finishes while you're away from your desk. Your agent calls
 
 ## Make your first call
 
-1. Sign in and open **Settings**. Enter your name and ten-digit Indian mobile number. Ghanti adds +91 automatically. Only Indian mobile numbers are supported.
+1. [Sign up](https://ghanti.pi4labs.xyz/ui/login.html?mode=signup) or sign in. Ghanti is live; there is no waitlist. Calls currently support verified Indian (+91) mobile numbers only. Forgot your password? Use **Forgot password?** on the login page to get a one-use reset link by email. Then open **Settings**. Enter your name and ten-digit Indian mobile number. Ghanti adds +91 automatically. Only Indian mobile numbers are supported.
 2. Select **Call me with a code**. Enter the code you hear and select **Verify**. Project calls go only to the verified number on your account.
 3. Open **Calls → Make a call**. Enter a short summary and a question, then select **Call me**. This places a real call when calling is configured.
-4. Open **Calls → View** to review the transcript, reply, and event trace.
+4. Open **Calls → View** to review the transcript and reply. Open **Traces** to inspect the event trace for your own calls. Traces are temporarily open to all accounts for now and will be removed afterwards; you only ever see your own calls.
 
-**Verification limits.** Check the number before requesting a code. Each number gets one verification call attempt per day, resetting at midnight in India. Once verified, the number stays linked to its first account even if that account changes numbers. The daily limit applies only to verification calls.
+**Phone ownership.** Check the number before requesting a code. Once verified, the number stays linked to its first account even if that account changes numbers.
 
 To try the conversation without dialing, use **Text test** on the same page. The sparkle button fills in three sample questions. Select **Run text test** to save a simulated conversation and inspect its trace. This is a temporary hackathon preview.
 
@@ -185,7 +185,8 @@ Configure [the backend environment](ghanti-backend/.env.example) before starting
 | `JWT_SECRET` | A private, randomly generated signing secret for login sessions. |
 | `SARVAM_API_KEY`, `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`, `SARVAM_APP_ID`, `SARVAM_APP_VERSION` | Credentials and voice agent configuration for live calls. |
 | `SARVAM_CONNECTION_ID`, `AGENT_PHONE_NUMBER` | Outbound calling connection and caller number. |
-| `PUBLIC_BASE_URL` | Public HTTPS origin for Sarvam callbacks. See the [local tunnel guide](docs/tunnel-local-test.md). |
+| `PUBLIC_BASE_URL` | Public HTTPS origin for Sarvam callbacks and password-reset links. See the [local tunnel guide](docs/tunnel-local-test.md). |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_TLS` | Optional SMTP for forgot-password reset emails. Without `SMTP_HOST`, no reset email is sent. |
 
 ```bash
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
@@ -223,7 +224,7 @@ foreach ($file in Get-ChildItem tests/test_*.py) {
 - [Backend](ghanti-backend/) contains FastAPI routes, authentication, phone verification, call handling, PostgreSQL storage, and MCP tools.
 - [Dashboard](ghanti-ui/) contains the HTML, CSS, JavaScript, and client icons. [DESIGN.md](DESIGN.md) documents the visual system.
 - [Ghanti plugin](ghanti-plugin/) contains the ChatGPT plugin manifest and icons. The [standalone MCP configuration](ghanti-standalone-mcp.json) points to the hosted server.
-- [Waitlist](waitlist/) is the separate landing site.
+- [Waitlist](waitlist/) is the separate landing site; its hero now sends people to live sign up / sign in.
 - [Features](docs/features.md) tracks completed and planned work. [Progress](docs/progress.md) records changes in chronological order.
 
 Built for the Sarvam AI Year-End Hackathon with Sarvam Voice Agents, Bulbul, Saaras, and Sarvam's 1.05B conversation model.

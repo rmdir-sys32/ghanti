@@ -230,3 +230,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-29 23:05 IST: Mobile landing stickers visible again in empty margins beside the Ghanti name and below the hero, without covering text; main and waitlist CSS.
 - 2026-12-29 23:11 IST: Fixed landing page signup routing and added a regression test for both account forms.
 - 2026-12-29 23:18 IST: Temporarily removed the daily verification call cap. Phone ownership and code attempt checks remain active.
+- 2026-12-30 00:30 IST: Forgot password (hashed one-use expiring token, generic response, SMTP env, reset page, old sessions revoked), login empty-field validation, Indian (+91) note in hero/signup, waitlist hero now live Sign up/Sign in with stale X embed removed, Traces temporarily open to all accounts for own calls only with warning, README updated. tests/test_forgot_and_traces.py + test_public_copy.py 8 passed on ephemeral Postgres.

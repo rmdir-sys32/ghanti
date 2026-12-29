@@ -86,11 +86,10 @@ function tourUser() {
     } catch { return null }
 }
 
-let canViewTraces = false
+let canViewTraces = true // temporary: all accounts, own calls only
 function updateOnboarding(profile) {
-    canViewTraces = profile.can_view_traces === true
-    $('traceNav').hidden = !canViewTraces
-    if (!canViewTraces && page === 'traces') route()
+    canViewTraces = true // temporary, will be removed afterwards
+    $('traceNav').hidden = false
     const ready = Boolean(profile.owner_name?.trim() && profile.owner_phone_set)
     profileKnown = true
     document.body.classList.remove('booting')
@@ -126,7 +125,6 @@ function updateOnboarding(profile) {
 
 function route() {
     if (!profileKnown) return // boot skeleton stays until settings known
-    if (!canViewTraces && location.hash === '#traces') history.replaceState(null, '', '#calls')
     if (location.hash === '#conversations') history.replaceState(null, '', '#calls')
     page = profileReady ? location.hash.slice(1) : 'settings'
     if (!['settings', 'test', 'traces', 'calls', 'connect', 'api-keys'].includes(page)) page = 'calls'
@@ -200,7 +198,7 @@ function renderChat(c, list) {
     const head = document.createElement('div'); head.className = 'log-head'
     head.innerHTML = '<button class="secondary view" type="button">&lsaquo; Back to calls</button><span></span>'
     head.querySelector('button').onclick = () => { viewing = null; render() }
-    head.lastChild.textContent = [callOutcome(c), c.created_at && new Date(c.created_at * 1000).toLocaleString(undefined, {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' \u00b7 ')
+    head.lastChild.textContent = [callOutcome(c), c.created_at && new Date(c.created_at * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' \u00b7 ')
     const title = document.createElement('div'); title.className = 'chat-title'
     title.innerHTML = '<b></b><small></small>'
     title.querySelector('b').textContent = c.summary || c.agent_name || 'Ghanti call'
@@ -297,7 +295,7 @@ function renderTraces(rows) {
     choose(selected)
     search.oninput = filter
     picker.ontoggle = () => {
-        if (picker.open) { search.value = ''; filter(); search.focus({preventScroll:true}) }
+        if (picker.open) { search.value = ''; filter(); search.focus({ preventScroll: true }) }
     }
     picker.onkeydown = e => {
         if (e.key === 'Escape') { picker.open = false; trigger.focus() }
@@ -309,7 +307,7 @@ function render() {
     awaitingOutcome = (calls || []).some(call => !callOutcome(call))
     const list = $('callsList'), rows = [...(calls || [])]
     if (list.nextElementSibling?.classList.contains('table-pages')) list.nextElementSibling.remove()
-    if (page === 'traces' && canViewTraces) return renderTraces(rows)
+    if (page === 'traces') return renderTraces(rows)
     if (viewing && calls) { const current = rows.find(c => String(c.id) === String(viewing)); if (current) { renderChat(current, list); return } viewing = null }
     list.replaceChildren()
     const head = document.createElement('div'); head.className = 'log-head'
@@ -472,15 +470,15 @@ document.getElementById('logout').onclick = event => {
 }
 fetchWithTimeout('/api/me', { headers: { Authorization: 'Bearer ' + (localStorage.ghanti_token || '') } }, 15000).then(r => r.ok ? r.json() : null).then(d => { if (d && d.email && $('signedInAs')) $('signedInAs').textContent = 'Signed in as ' + d.email }).catch(() => { })
 function hardcoded() {
-  $('simText').value = 'You: What changes were made to the backend?\nYou: Have the tests passed?\nYou: Is it safe to deploy now?'
-  $('simAnswer').value = ''
-  $('simText').focus()
+    $('simText').value = 'You: What changes were made to the backend?\nYou: Have the tests passed?\nYou: Is it safe to deploy now?'
+    $('simAnswer').value = ''
+    $('simText').focus()
 }
 async function simulate() { await withBusy(async () => { $('simOut').textContent = 'Running...'; try { const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 45000); let r; try { r = await fetch('/api/simulate', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.ghanti_token }, body: JSON.stringify({ client_name: $('simClientName').value, summary: $('summary').value || 'Login and dashboard done', question: $('question').value || 'Deploy now?', context: $('context').value, conversation: $('simText').value, coding_agent_answer: $('simAnswer').value }) }) } finally { clearTimeout(timer) } const d = await r.json(); if (!r.ok) throw Error(d.detail || 'Text test failed'); let saved = d; try { const r2 = await fetchWithTimeout('/api/calls/' + encodeURIComponent(d.call_id), { headers: { Authorization: 'Bearer ' + localStorage.ghanti_token } }, 30000); if (r2.ok) saved = await r2.json() } catch (e) { } const simOut = $('simOut'); simOut.replaceChildren(renderTrace(saved.trace || d.trace, 'No trace saved for this text test.')); const simMeta = document.createElement('div'); simMeta.className = 'trace-meta-note'; simMeta.textContent = 'Saved call_id=' + d.call_id + '. Tool calls: ' + JSON.stringify(d.tool_calls) + '. Your reply to coding agent: ' + (d.user_response || '(none)'); simOut.append(simMeta); await load(true) } catch (e) { $('simOut').textContent = 'Failed: ' + (e.name === 'AbortError' ? 'Text test timed out (45s). Please try again.' : e.message) } }) }
 route(); load().then(syncRunButtons) // no polling: load once, refresh after actions
 
 // Refresh active operations after a reload or while another tab is running one.
 setInterval(async () => {
-  if (document.hidden) return
-  try { await load(true); syncRunButtons() } catch (e) {}
+    if (document.hidden) return
+    try { await load(true); syncRunButtons() } catch (e) { }
 }, 5000)

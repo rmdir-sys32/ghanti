@@ -42,7 +42,11 @@ async def receive_sarvam_result(request: Request):
 
 
 def _history_row(row, owner, authorization):
-    if owner in config.ADMIN_EMAILS and authorization and not authorization.strip().split()[-1].startswith("gh_"):
+    # Traces are temporarily open to every signed-in account, but
+    # only on that account's own calls: list_calls/get_call already
+    # filter by owner, so another user's call (and trace) is 404.
+    # Agent API keys (gh_...) do not get traces; dashboard JWT does.
+    if authorization and not authorization.strip().split()[-1].startswith("gh_"):
         return row
     return {key: value for key, value in row.items() if key != "trace"}
 

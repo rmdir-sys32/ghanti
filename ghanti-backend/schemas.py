@@ -43,3 +43,16 @@ class WaitlistRequest(BaseModel):
     """Email joining the public waitlist from the landing page."""
 
     email: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Email asking for a password reset link."""
+
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    """One-use reset token from the emailed link + new password."""
+
+    token: str
+    password: str

@@ -23,7 +23,7 @@
         <a href="#api-keys"><i class="ph ph-key"></i><span>API keys</span></a>
         <a href="#settings"><i class="ph ph-gear"></i><span>Settings</span></a>
         <!-- <button type="button" class="tour-btn" id="tourBtn"><i class="ph ph-compass"></i>Tour</button> -->
-        <a id="traceNav" href="#traces" hidden title="Traces" aria-label="Traces"><i class="ph ph-activity"></i><span>Traces</span></a>
+        <a id="traceNav" href="#traces" title="Traces" aria-label="Traces"><i class="ph ph-activity"></i><span>Traces</span></a>
         <a href="login.html" id="logout"><i class="ph ph-sign-out"></i><span>Logout</span></a>
       </nav>
       <a class="profile" href="#settings"><span class="avatar">G</span>
@@ -49,7 +49,7 @@
 
       </section>
       <section id="traces" hidden>
-        <p class="trace-access"><i class="ph ph-crown" aria-hidden="true"></i> Only visible with a Super Admin account</p>
+        <p class="trace-access"><i class="ph ph-warning" aria-hidden="true"></i> Temporary: Traces are open to all accounts for now and will be removed afterwards. You only see traces for your own calls.</p>
         <h3>Select a call</h3>
         <details id="tracePicker">
           <summary><span id="traceCall">Loading calls...</span><i class="ph ph-caret-down" aria-hidden="true"></i></summary>
@@ -474,7 +474,7 @@ You: Is it safe to deploy now?"></textarea>
     </main>
   </div>
   <script src="vendor/driver/driver.js.iife.js"></script>
-  <script src="dashboard.js?v=picker-3"></script>
+  <script src="dashboard.js?v=traces-all-20261230"></script>
   <script>
       // IIFE: inline names (verifyBusy etc.) must not collide with
       // dashboard.js globals; a duplicate let killed this whole script

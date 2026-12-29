@@ -88,3 +88,24 @@ ADMIN_EMAILS = {
     admin_email.strip().lower()
     for admin_email in os.getenv("ADMIN_EMAIL", "").split(",") if admin_email.strip()
 }
+
+# Forgot password: reset-link lifetime + SMTP sending. Without
+# SMTP_HOST no email leaves the server and the API still answers
+# generically (no account enumeration); set SMTP_* in .env (PC + VM)
+# to turn real sending on. GHANTI_PASSWORD_RESET_DEV_LOG=1 logs the
+# link server-side for local testing only, never in the API reply.
+def _env_int(name, default):
+    try:
+        return int(os.getenv(name, "").strip() or default)
+    except ValueError:
+        return default
+
+
+PASSWORD_RESET_TTL_MINUTES = _env_int("GHANTI_PASSWORD_RESET_TTL_MINUTES", 30)
+PASSWORD_RESET_DEV_LOG = os.getenv("GHANTI_PASSWORD_RESET_DEV_LOG", "").strip() == "1"
+SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+SMTP_PORT = _env_int("SMTP_PORT", 587)
+SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM", "").strip()
+SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "1").strip() != "0"

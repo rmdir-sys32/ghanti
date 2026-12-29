@@ -23,3 +23,24 @@ def test_faq_does_not_promise_quiet_hours_or_limits():
         assert "personal API key" in faq
         assert "OAuth" in faq
         assert "webhook" in faq
+
+
+def test_hero_is_live_signup_with_india_note_not_waitlist():
+    pages = [ROOT / "ghanti-ui" / name for name in ("index.html", "landing.html")]
+    pages.append(ROOT / "waitlist" / "index.html")
+    for path in pages:
+        page = path.read_text(encoding="utf-8")
+        hero = page.split('<section class="hero">', 1)[1].split("</section>", 1)[0]
+        assert "Join the Waitlist" not in hero
+        assert "Early access is opening soon" not in hero
+        assert "Sign up" in hero and "Sign in" in hero
+        assert "verified Indian (+91) mobile numbers only" in hero
+        assert "2136451982458265901" not in page
+
+
+def test_readme_matches_live_product():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "there is no waitlist" in readme
+    assert "Forgot password?" in readme
+    assert "Traces are temporarily open to all accounts" in readme
+    assert "one verification call attempt per day" not in readme

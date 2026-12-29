@@ -23,7 +23,7 @@ os.environ.setdefault("GHANTI_ENV", "dev")
 os.environ.setdefault("ADMIN_EMAIL", "admin@test.com,second@test.com")
 
 TABLES = ("phone_claims", "verification_daily", "calls", "call_traces", "pending_questions", "api_keys",
-          "oauth_clients", "oauth_codes", "oauth_tokens",
+          "oauth_clients", "oauth_codes", "oauth_tokens", "password_reset_tokens",
           "users", "waitlist", "kv")
 
 

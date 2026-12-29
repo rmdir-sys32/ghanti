@@ -118,7 +118,7 @@ def health_check():
         "ok": True,
         # Build marker: proves which code the running process loaded.
         # Absent/older value on /health = stale backend, restart it.
-        "build": "2026-12-28-chatgpt-oauth",
+        "build": "2026-12-30-forgot-traces",
         "dry_run": bool(missing),
         # Names only, never values: absent/empty means real calls ring.
         "sarvam_missing": missing,
@@ -150,6 +150,7 @@ from fastapi.responses import HTMLResponse
 @app.get("/ui/index.html")
 @app.get("/ui/landing.html")
 @app.get("/ui/login.html")
+@app.get("/ui/reset-password.html")
 @app.get("/ui/dashboard.html")
 @app.get("/ui/demo.html")
 def shared_page(request: Request):

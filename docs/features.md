@@ -3,6 +3,12 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Forgot password: login link, generic no-enumeration response, hashed one-use expiring reset token, reset page, old JWT/OAuth sessions revoked, API keys kept. Reset emails send only when SMTP_* is set in .env.
+- Login validates empty/invalid name, email and password in the browser with plain messages; stale errors clear on mode switch.
+- Hero and signup say calls support verified Indian (+91) mobile numbers only. Main, demo and waitlist heroes are live Sign up/Sign in, no waitlist form, early-access copy or stale waitlist X embed.
+- Traces temporarily open to all signed-in accounts, own calls only, with a warning that they will be removed afterwards. Agent API keys do not get traces.
+- README matches live signup, forgot password, temporary Traces, Indian numbers and SMTP settings; stale daily verification limit removed.
+
 - Sign up opens Create account directly. Sign in opens Login. The selected form survives a refresh.
 
 - Mobile landing stickers float in empty margins beside the Ghanti name and below the hero, without covering text.

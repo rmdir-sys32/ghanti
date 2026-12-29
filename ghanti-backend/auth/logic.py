@@ -30,11 +30,24 @@ def _jwt_signature(header: str, payload: str) -> str:
     return _base64url_encode(signature_bytes)
 
 
-def make_jwt(email):
-    """Create a signed login token for this email, valid for 24 hours."""
+def hash_password(password):
+    """Hash a password the way login checks it (SHA-256 hex)."""
+    return hashlib.sha256(password.encode()).hexdigest()
+
+
+def make_jwt(email, token_version=None):
+    """Create a signed login token for this email, valid for 24 hours.
+
+    Carries the account token_version (tv): a password reset bumps
+    it, so every token issued before the reset stops working.
+    """
+    if token_version is None:
+        user = store.get_user(email)
+        token_version = user.get("token_version", 0) if user else 0
     header = _base64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     payload = _base64url_encode(
-        json.dumps({"sub": email, "exp": int(time.time()) + 86400}).encode()
+        json.dumps({"sub": email, "tv": int(token_version),
+                    "exp": int(time.time()) + 86400}).encode()
     )
     signature = _jwt_signature(header, payload)
     return f"{header}.{payload}.{signature}"
@@ -53,18 +66,18 @@ def signup(email, password, name=""):
     if store.get_user(email):
         raise HTTPException(400, "already registered")
     token = make_jwt(email)
-    store.add_user(email, hashlib.sha256(password.encode()).hexdigest(), name)
+    store.add_user(email, hash_password(password), name)
     return {"token": token}
 
 
 def login(email, password):
     """Check email and password, then return a fresh login token."""
     user = store.get_user(email)
-    if not user or user["hash"] != hashlib.sha256(password.encode()).hexdigest():
+    if not user or user["hash"] != hash_password(password):
         # Same message for unknown email and wrong password, so the
         # response never reveals which emails are registered.
         raise HTTPException(401, "wrong email or password")
-    return {"token": make_jwt(email)}
+    return {"token": make_jwt(email, user.get("token_version", 0))}
 
 
 def jwt_email(authorization):
@@ -86,7 +99,15 @@ def jwt_email(authorization):
         )
         if payload_data.get("exp", 0) < time.time():
             raise ValueError
-        return str(payload_data.get("sub", "")).lower()
+        email = str(payload_data.get("sub", "")).lower()
+        # Session revocation: tokens from before a password reset
+        # carry an older tv than the account row and are rejected.
+        # Old tokens without tv count as tv=0 (still valid until the
+        # first reset bumps the account to 1).
+        user = store.get_user(email) if email else None
+        if user is not None and int(payload_data.get("tv", 0) or 0) != int(user.get("token_version", 0) or 0):
+            raise ValueError
+        return email
     except Exception:
         raise HTTPException(401, "login required")
 
