@@ -226,3 +226,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-29 15:44 IST: Added automatic +91 formatting for phone verification and regression checks for pasted numbers and country codes.
 - 2026-12-29 15:44 IST: Restricted verification and outgoing calls to Indian mobile numbers and added validation tests.
 - 2026-12-29 16:02 IST: Added independent name editing in Settings.
+- 2026-12-29 17:00 IST: Updated FAQ on main and waitlist pages for live signup, MCP clients, webhook, personal API keys and ChatGPT OAuth; removed waitlist and quiet-hours wording.

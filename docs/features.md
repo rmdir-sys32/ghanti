@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- FAQ on the main and waitlist pages matches the live product: live signup, phone verification, MCP clients, webhook, personal API keys and ChatGPT OAuth, with no waitlist or quiet-hours claim.
+
 - Settings shows the current name and lets users change it without requesting a phone code.
 
 - Settings adds +91 automatically. Verification and outgoing calls support Indian mobile numbers only.
