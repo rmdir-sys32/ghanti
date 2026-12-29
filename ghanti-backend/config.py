@@ -36,10 +36,10 @@ def _load_dotenv_file():
 _load_dotenv_file()
 UI = ROOT.parent / "ghanti-ui"
 
-# Neon only, SQLite is dead. One branch for now: production.
-#   GHANTI_ENV=dev  + DATABASE_URL=<Neon production branch pooled URL> (local)
-#   GHANTI_ENV=prod + DATABASE_URL=<Neon production branch pooled URL> (VM)
-# GHANTI_ENV is only a label; dev and prod share production data.
+# PostgreSQL only (Neon works), SQLite is dead.
+#   GHANTI_ENV=dev  + DATABASE_URL=<dedicated dev database pooled URL> (local)
+#   GHANTI_ENV=prod + DATABASE_URL=<production database pooled URL> (VM only)
+# GHANTI_ENV is only a label. Never point local dev or tests at production.
 # DATABASE_URL_UNPOOLED is only for one-off migrations.
 GHANTI_ENV = os.getenv("GHANTI_ENV", "dev").strip().lower()
 if GHANTI_ENV not in ("dev", "prod"):
@@ -47,8 +47,8 @@ if GHANTI_ENV not in ("dev", "prod"):
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 if not DATABASE_URL.startswith(("postgres://", "postgresql://")):
     raise RuntimeError(
-        "DATABASE_URL is required: set it in ghanti-backend/.env to the "
-        "Neon production branch pooled connection string, then restart. "
+        "DATABASE_URL is required: set it in ghanti-backend/.env to your "
+        "PostgreSQL pooled connection string, then restart. "
         "Ghanti has no SQLite fallback."
     )
 DATABASE_LABEL = "neon-postgres"
@@ -72,15 +72,16 @@ PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").strip().
 
 # Ghanti's own secrets: API key for callers, JWT secret for logins.
 GHANTI_API_KEY = os.getenv("GHANTI_API_KEY", "")
-JWT_SECRET = os.getenv("JWT_SECRET", "ghanti-dev-secret")
+# Blank in .env (copied from .env.example) must not erase the default.
+JWT_SECRET = os.getenv("JWT_SECRET", "").strip() or "ghanti-dev-secret"
 
 # Master verification code: only a salted PBKDF2 hash is stored, never
 # the code itself. Override with GHANTI_MASTER_VERIFICATION_HASH in .env
 # (same pbkdf2_sha256$iterations$salt_b64$hash_b64 format) to rotate it.
+# Blank in .env must not erase the built-in hash (see JWT_SECRET).
 MASTER_VERIFICATION_HASH = os.getenv(
-    "GHANTI_MASTER_VERIFICATION_HASH",
-    "pbkdf2_sha256$600000$CIkCoEac9zUBoC91AJBAEg==$9/uD27mDrvaZrmytQY1YYtlK8npZzsRGt8TVy/9N/Kg=",
-)
+    "GHANTI_MASTER_VERIFICATION_HASH", ""
+).strip() or "pbkdf2_sha256$600000$CIkCoEac9zUBoC91AJBAEg==$9/uD27mDrvaZrmytQY1YYtlK8npZzsRGt8TVy/9N/Kg="
 
 # Comma-separated admin emails (ADMIN_EMAIL). Only these see the
 # hidden admin console; everyone else sees a normal dashboard.

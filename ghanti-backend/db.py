@@ -1,8 +1,9 @@
 """Database: all Ghanti storage in Neon Postgres only.
 
-DATABASE_URL is required (config.py fails startup without it):
-local dev and VM prod both use the Neon production branch for now
-(one shared branch, GHANTI_ENV is only a label). SQLite is dead.
+DATABASE_URL is required (config.py fails startup without it).
+Use a dedicated development database locally; the production
+DATABASE_URL belongs only on the production server. GHANTI_ENV is
+only a label. SQLite is dead.
 
 What is stored where:
 - calls    one row per phone call (summary, status, owner's spoken
