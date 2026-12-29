@@ -8,7 +8,7 @@ For example, a build finishes while you're away from your desk. Your agent calls
 
 ## Make your first call
 
-1. Sign in and open **Settings**. Enter your name and phone number with its country code.
+1. Sign in and open **Settings**. Enter your name and ten-digit Indian mobile number. Ghanti adds +91 automatically. Only Indian mobile numbers are supported.
 2. Select **Call me with a code**. Enter the code you hear and select **Verify**. Project calls go only to the verified number on your account.
 3. Open **Calls → Make a call**. Enter a short summary and a question, then select **Call me**. This places a real call when calling is configured.
 4. Open **Calls → View** to review the transcript, reply, and event trace.

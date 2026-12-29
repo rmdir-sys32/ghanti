@@ -351,7 +351,7 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><button type="button" aria-la
         <p id="setupHint">Verify your phone to open the dashboard.</p>
         <div class="settings-fields">
           <div class="verify-row">
-            <label>Phone number<input id="phone" type="tel" autocomplete="tel" placeholder="+91XXXXXXXXXX"></label>
+            <label>Phone number<input id="phone" type="tel" autocomplete="tel" placeholder="Indian mobile number (+91 added automatically)"></label>
             <button id="callCodeBtn" type="button" onclick="requestVerificationCall()" data-icon="PhoneCall">Call me
               with a code</button>
           </div>
@@ -359,7 +359,7 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><button type="button" aria-la
             <label>Verification code<input id="otp" inputmode="numeric" autocomplete="one-time-code"
                 placeholder="Code from the call" maxlength="64"></label>
             <button id="verifyBtn" type="button"
-              onclick="verifyAction('settings/verify',{code:document.getElementById('otp').value,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})">Verify</button>
+              onclick="if (window.validPhone()) verifyAction('settings/verify',{code:document.getElementById('otp').value,owner_name:document.getElementById('name').value,owner_phone_number:document.getElementById('phone').value})">Verify</button>
           </div>
         </div>
         <p id="verificationResult" role="status"></p>
@@ -502,7 +502,18 @@ You: Is it safe to deploy now?"></textarea>
           btn.setAttribute('aria-label', btn.title)
           setTimeout(() => { restore(); btn.title = label; btn.setAttribute('aria-label', label) }, 1800)
         }
-        window.requestVerificationCall = () => saveOwner()
+        const phoneField = document.getElementById('phone')
+        function formatPhone() {
+          const number = phoneField.value.replace(/[\s()-]/g, '')
+          const match = number.match(/^(?:\+?91)?([6-9][0-9]{9})$/)
+          if (match) phoneField.value = '+91' + match[1]
+          phoneField.setCustomValidity(number && !match ? 'Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9.' : '')
+          return phoneField.value
+        }
+        phoneField.addEventListener('input', () => phoneField.setCustomValidity(''))
+        phoneField.addEventListener('change', formatPhone)
+        window.validPhone = () => { formatPhone(); return phoneField.reportValidity() }
+        window.requestVerificationCall = () => { if (window.validPhone()) saveOwner() }
         // Verification submit guard: one request at a time, buttons disabled
         // while pending, success clears the code and opens the dashboard.
         // Inline so it works even before dashboard.txt is renamed over

@@ -35,15 +35,21 @@ def _is_master_code(code):
     return secrets.compare_digest(actual, expected)
 
 
+def indian_mobile(phone):
+    digits = re.sub(r"[\s()-]", "", phone or "")
+    match = re.fullmatch(r"(?:\+?91)?([6-9][0-9]{9})", digits)
+    if not match:
+        raise HTTPException(400, "Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9.")
+    return "+91" + match[1]
+
+
 def _validate_owner(name, phone):
     """Same name/phone rules for voice OTP and master code. Returns cleaned pair."""
     name = (name or "").strip()
     phone = (phone or "").strip()
     if not name:
         raise HTTPException(400, "Enter your name.")
-    if not re.fullmatch(r"\+[1-9][0-9]{7,14}", phone):
-        raise HTTPException(400, "Enter the number with country code, for example +919876543210.")
-    return name, phone
+    return name, indian_mobile(phone)
 
 
 def _confirm_rate_limited(owner):
@@ -219,7 +225,7 @@ async def confirm(owner, code, name="", phone=""):
     # Spoken codes are often typed with spaces; master code may
     # contain '#'. Normalise whitespace only, never other characters.
     code = re.sub(r"\s+", "", code or "")
-    phone = (phone or "").strip()
+    phone = indian_mobile(phone) if (phone or "").strip() else ""
     async with lock:
         c = pending.get(owner)
         if c and time.monotonic() >= c["expires"]:

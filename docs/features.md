@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Settings adds +91 automatically. Verification and outgoing calls support Indian mobile numbers only.
+
 - API key previews show four masking dots, including older previews saved with encoding errors.
 
 - Signup opens phone setup without a duplicate tour. Expired sessions return to login. API keys use labeled rows on mobile.

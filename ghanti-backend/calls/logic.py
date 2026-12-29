@@ -99,6 +99,8 @@ async def trigger_call(call_request, owner):
     phone_number = settings.get("owner_phone_number")
     if not phone_number or call_request.phone_number and call_request.phone_number != phone_number:
         raise HTTPException(403, "Verify your phone in Settings first. Unverified numbers cannot receive project calls.")
+    if verification.indian_mobile(phone_number) != phone_number:
+        raise HTTPException(403, "Verify an Indian mobile number in Settings first.")
     ensure_no_active_call(owner)
     # Text fields are stored and sent in full, never silently cut.
     call = {
