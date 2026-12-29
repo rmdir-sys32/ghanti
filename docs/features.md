@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Mobile landing stickers float in empty margins beside the Ghanti name and below the hero, without covering text.
+
 - FAQ on the main and waitlist pages matches the live product: live signup, phone verification, MCP clients, webhook, personal API keys and ChatGPT OAuth, with no waitlist or quiet-hours claim.
 
 - Settings shows the current name and lets users change it without requesting a phone code.

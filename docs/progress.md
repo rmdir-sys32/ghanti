@@ -227,3 +227,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-29 15:44 IST: Restricted verification and outgoing calls to Indian mobile numbers and added validation tests.
 - 2026-12-29 16:02 IST: Added independent name editing in Settings.
 - 2026-12-29 17:00 IST: Updated FAQ on main and waitlist pages for live signup, MCP clients, webhook, personal API keys and ChatGPT OAuth; removed waitlist and quiet-hours wording.
+- 2026-12-29 23:05 IST: Mobile landing stickers visible again in empty margins beside the Ghanti name and below the hero, without covering text; main and waitlist CSS.
