@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- Settings shows the current name and lets users change it without requesting a phone code.
+
 - Settings adds +91 automatically. Verification and outgoing calls support Indian mobile numbers only.
 
 - API key previews show four masking dots, including older previews saved with encoding errors.

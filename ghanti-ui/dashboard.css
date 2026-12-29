@@ -2838,3 +2838,20 @@ button[aria-busy="true"] {
   #api-keys td:nth-child(6)::before { content: "Action"; }
   #api-keys code { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* Account name is displayed until the user chooses Change. */
+.account-name > span {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+  margin-bottom: 6px;
+}
+#currentNameRow, #nameActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#currentNameRow strong { overflow-wrap: anywhere; }
+#nameActions { margin-top: 10px; }
+#nameResult:empty { display: none; }

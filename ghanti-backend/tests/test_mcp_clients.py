@@ -122,4 +122,6 @@ def test_chatgpt_oauth_tab():
         assert "OAuth" in text
     assert 'data-client="chatgpt"' in DASHBOARD
     assert 'data-client-panel="chatgpt"' in DASHBOARD
+    assert f'<code id="chatgptUrl">{URL}</code>' in DASHBOARD
+    assert "replaceAll('https://ghanti.pi4labs.xyz', location.origin)" not in DASHBOARD
     assert "copyConnectBlock('chatgptUrl',this)" in DASHBOARD

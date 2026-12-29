@@ -425,3 +425,29 @@ def test_login_signup_relative_api_no_localhost_and_cors():
     r = c.post("/api/login", headers=origin,
                json={"email": email, "password": "wrong-password"})
     assert r.status_code == 401 and r.json()["detail"]
+
+
+def test_change_name_without_phone_verification():
+    email = "name-edit@example.com"
+    auth = {"Authorization": "Bearer " + _token(email)}
+    assert c.patch("/api/settings/name", json={"name": "  New Name  "}, headers=auth).json() == {"name": "New Name"}
+    settings = c.get("/api/settings", headers=auth).json()
+    assert settings["owner_name"] == "New Name"
+    assert not settings["owner_phone_set"]
+    assert c.patch("/api/settings/name", json={"name": " "}, headers=auth).status_code == 400
+    assert TestClient(app.app).patch("/api/settings/name", json={"name": "Other"}).status_code == 401
+
+
+def test_connect_webhook_example_matches_request():
+    import json
+    from pathlib import Path
+    from schemas import CallRequest
+
+    html = (Path(__file__).resolve().parents[2] / "ghanti-ui/dashboard.html").read_text(encoding="utf-8")
+    body = json.loads(html.split('<code id="webhookBody">')[1].split("</code>")[0])
+    request = CallRequest(**body)
+    assert set(body) == {"summary", "question", "agent_name", "context"}
+    assert all(getattr(request, key) == value for key, value in body.items())
+    assert request.source == "webhook" and request.phone_number == ""
+    assert CallRequest(summary="Update").question == ""
+    assert "copyConnectBlock('webhookBody',this)" in html

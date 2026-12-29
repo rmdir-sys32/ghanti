@@ -73,6 +73,23 @@ async def set_settings(settings_request: SettingsRequest, authorization: str = H
     return await verification.start(jwt_email(authorization), settings_request.owner_name, settings_request.owner_phone_number)
 
 
+@router.patch("/api/settings/name")
+def change_name(body: dict, authorization: str = Header(default="")):
+    owner = jwt_email(authorization)
+    name = str(body.get("name") or "").strip()
+    if not 1 <= len(name) <= 100:
+        raise HTTPException(400, "Enter a name of up to 100 characters.")
+    connection = db._open_database()
+    try:
+        result = connection.execute("UPDATE users SET name=? WHERE lower(email)=?", (name, owner.lower()))
+        connection.commit()
+        if not result.rowcount:
+            raise HTTPException(404, "Account not found.")
+    finally:
+        connection.close()
+    return {"name": name}
+
+
 @router.post("/api/settings/verify")
 async def verify_phone(body: dict, authorization: str = Header(default="")):
     return await verification.confirm(

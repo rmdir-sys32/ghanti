@@ -304,6 +304,8 @@ async function load(force = false) {
             $('ownerStatus').textContent = s.owner_phone_set ? 'Saved ' + s.owner_phone_masked : 'No phone saved'
             if (!error && JSON.stringify([settings, calls]) === JSON.stringify([s, rows])) return
             settings = s; calls = rows; error = false
+            if ($('currentName')) $('currentName').textContent = s.owner_name && !/^User-[0-9a-f]{5}$/.test(s.owner_name) ? s.owner_name : 'No name set'
+            if ($('name') && $('nameEditor')?.hidden && s.owner_name && !/^User-[0-9a-f]{5}$/.test(s.owner_name)) $('name').value = s.owner_name
             if ($('signedInAs') && s.email) $('signedInAs').textContent = 'Signed in as ' + s.email
             $('owner').textContent = s.owner_name || 'Ghanti'
             document.querySelectorAll('.avatar').forEach(a => a.textContent = $('owner').textContent.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase())

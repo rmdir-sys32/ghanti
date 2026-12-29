@@ -108,12 +108,26 @@
                 type="button" aria-label="Copy webhook URL" title="Copy webhook URL" data-icon="Copy"
                 onclick="copyConnectBlock('webhookUrl',this)"></button></div>
             <ol class="connect-instructions">
-              <li>Verify your phone in Settings and generate a key in API keys.</li>
-              <li>Send a POST request to the URL above with <code>Authorization: Bearer &lt;your API key&gt;</code>.
-              </li>
-              <li>Include a JSON body with <code>summary</code> and <code>question</code>. Ghanti calls your verified
-                number.</li>
+              <li>Verify your phone in <a href="#settings">Settings</a> and generate a key in <a href="#api-keys">API keys</a>.</li>
+              <li>Set <code>Content-Type: application/json</code> and <code>Authorization: Bearer &lt;your API key&gt;</code> in the request headers.</li>
+              <li>Copy the JSON below, edit the message and POST it to the URL above. Each request places a real call to your verified number.</li>
             </ol>
+            <h4 id="guide-body-example">Request body</h4>
+            <div class="copy-field"><code id="webhookBody">{
+  "summary": "The staging build passed.",
+  "question": "Should I deploy to production?",
+  "agent_name": "Build server",
+  "context": "All 42 tests passed. No database changes."
+}</code><button type="button" aria-label="Copy JSON body" title="Copy JSON body" data-icon="Copy"
+                onclick="copyConnectBlock('webhookBody',this)"></button></div>
+            <p>All fields are strings. Only <code>summary</code> is required.</p>
+            <ul class="connect-instructions">
+              <li><code>summary</code> is the update Ghanti reads aloud.</li>
+              <li><code>question</code> asks for a decision. Omit it for a simple update.</li>
+              <li><code>agent_name</code> identifies the caller. It defaults to &ldquo;coding agent&rdquo;.</li>
+              <li><code>context</code> gives Ghanti details for follow-up questions.</li>
+            </ul>
+            <p>Leave out <code>source</code> and <code>phone_number</code>. Ghanti defaults to <code>webhook</code> and can only call your verified number.</p>
           </section>
           <section class="integration">
             <h3 id="guide-mcp">MCP for coding agents</h3>
@@ -340,7 +354,13 @@ bearer_token_env_var = "GHANTI_PERSONAL_KEY"</code><button type="button" aria-la
       <section class="card" id="settings" hidden>
         <h2>Account</h2>
         <div class="settings-fields">
-          <label>Name<input id="name" autocomplete="name" placeholder="What should Ghanti call you?"></label>
+          <div class="account-name">
+            <span>Name</span>
+            <div id="currentNameRow"><strong id="currentName">Loading…</strong> <button type="button" class="secondary" id="editName">Change</button></div>
+            <label id="nameEditor" hidden>New name<input id="name" autocomplete="name" maxlength="100" placeholder="What should Ghanti call you?"></label>
+            <div id="nameActions" hidden><button type="button" id="saveName">Save</button> <button type="button" class="secondary" id="cancelName">Cancel</button></div>
+            <p id="nameResult" role="status"></p>
+          </div>
           <div class="account-email">Email address<p id="signedInAs" class="muted"></p>
           </div>
         </div>
@@ -444,12 +464,6 @@ You: Is it safe to deploy now?"></textarea>
     </main>
   </div>
   <script src="vendor/driver/driver.js.iife.js"></script>
-  <script>
-    // Keep copied review commands on the current tunnel.
-    document.querySelectorAll('#connect code, #connect pre').forEach(block => {
-      if (!block.children.length) block.textContent = block.textContent.replaceAll('https://ghanti.pi4labs.xyz', location.origin)
-    })
-  </script>
   <script src="dashboard.js?v=otp-only-5"></script>
   <script>
       // IIFE: inline names (verifyBusy etc.) must not collide with
@@ -512,6 +526,32 @@ You: Is it safe to deploy now?"></textarea>
         }
         phoneField.addEventListener('input', () => phoneField.setCustomValidity(''))
         phoneField.addEventListener('change', formatPhone)
+        const nameInput = document.getElementById('name')
+        const nameRow = document.getElementById('currentNameRow')
+        const editor = document.getElementById('nameEditor')
+        const actions = document.getElementById('nameActions')
+        const current = document.getElementById('currentName')
+        const nameResult = document.getElementById('nameResult')
+        function editNameMode(on) {
+          nameRow.hidden = on
+          editor.hidden = actions.hidden = !on
+          if (on) { nameInput.value = current.textContent === 'No name set' ? '' : current.textContent; nameInput.focus() }
+        }
+        document.getElementById('editName').onclick = () => editNameMode(true)
+        document.getElementById('cancelName').onclick = () => { nameInput.value = current.textContent; editNameMode(false); nameResult.textContent = '' }
+        document.getElementById('saveName').onclick = async () => {
+          const name = nameInput.value.trim()
+          if (!name) { nameResult.textContent = 'Enter your name.'; return }
+          try {
+            const r = await fetchWithTimeout('/api/settings/name', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.ghanti_token }, body: JSON.stringify({ name }) })
+            const data = await r.json()
+            if (!r.ok) throw Error(data.detail || 'Could not save name.')
+            current.textContent = nameInput.value = data.name
+            document.getElementById('owner').textContent = data.name
+            editNameMode(false)
+            nameResult.textContent = 'Name saved.'
+          } catch (e) { nameResult.textContent = e.message }
+        }
         window.validPhone = () => { formatPhone(); return phoneField.reportValidity() }
         window.requestVerificationCall = () => { if (window.validPhone()) saveOwner() }
         // Verification submit guard: one request at a time, buttons disabled
@@ -581,6 +621,7 @@ You: Is it safe to deploy now?"></textarea>
             if (signedIn && p.email) signedIn.textContent = 'Signed in as ' + p.email
             const nameInput = document.getElementById('name')
             if (nameInput && !nameInput.value && p.owner_name && !/^User-[0-9a-f]{5}$/.test(p.owner_name)) nameInput.value = p.owner_name
+            document.getElementById('currentName').textContent = nameInput.value || 'No name set' 
             for (let i = 0; i < 60 && document.body.classList.contains('booting'); i++)
               await new Promise(res => setTimeout(res, 250))
             const ready = Boolean(p.owner_phone_set)
@@ -593,7 +634,7 @@ You: Is it safe to deploy now?"></textarea>
               go('#settings')
               document.getElementById('settings').hidden = false
               steps = [
-                { element: '#name', popover: { title: 'Welcome to Ghanti', description: 'Enter your name first.' } },
+                { element: '.account-name', popover: { title: 'Welcome to Ghanti', description: 'Use Change to update your name if needed.' } },
                 { element: '#callCodeBtn', popover: { title: 'Phone verification', description: 'Enter your number and request a verification call.' } },
                 { element: '#otp', popover: { title: 'Enter the code', description: 'Enter the code from the call and select Verify. Your dashboard opens after that.' } }
               ]

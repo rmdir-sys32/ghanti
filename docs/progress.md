@@ -225,3 +225,4 @@ Live: waitlist tryghanti.vercel.app, backend ghanti.pi4labs.xyz, repo github.com
 - 2026-12-29 02:00 IST: Pushed latest PC work to GitHub main and deployed main to VM and Vercel production.
 - 2026-12-29 15:44 IST: Added automatic +91 formatting for phone verification and regression checks for pasted numbers and country codes.
 - 2026-12-29 15:44 IST: Restricted verification and outgoing calls to Indian mobile numbers and added validation tests.
+- 2026-12-29 16:02 IST: Added independent name editing in Settings.
