@@ -29,10 +29,10 @@
     <p class="sub">Agent uses Ghanti to call you when your agent is <br> <span class="kw">finished <i class="ph ph-check-circle inline-icon" aria-hidden="true"></i></span>, <span class="kw">stuck <i class="ph ph-barricade inline-icon" aria-hidden="true"></i></span>, or <span class="kw">in doubt <i class="ph ph-git-fork inline-icon fork" aria-hidden="true"></i></span>
      <br>Be truly <span class="kw">AFK <span class="crossed" aria-hidden="true"><i class="ph ph-keyboard inline-icon"></i></span></span>.</p>
     <form id="waitlist">
-      <a href="https://ghanti.pi4labs.xyz/ui/login.html?mode=signup"><button type="button">Sign up</button></a>
-      <a href="https://ghanti.pi4labs.xyz/ui/login.html"><button type="button">Sign in</button></a>
+      <input type="email" id="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Email address" required>
+      <button type="submit">Join the Waitlist</button>
     </form>
-    <p class="note">Ghanti is live. Calls currently support verified Indian (+91) mobile numbers only.</p>
+    <p class="note" id="note" role="status">Early access is opening soon. Invitation mails might land in Spam, please check there too.</p>
   </section>
 
   <section class="faq" aria-labelledby="faq-title">
@@ -47,7 +47,7 @@
     </div>
     <div class="q">
       <h3>How do I connect?</h3>
-      <p>Sign up, verify your Indian mobile number with a voice OTP, then generate a personal API key in the dashboard and copy the setup for your client from Connect. ChatGPT can sign in with OAuth instead. Delete a key and it stops working at once.</p>
+      <p>Join the waitlist above. When you get access, verify your Indian mobile number with a voice OTP, then generate a personal API key in the dashboard and copy the setup for your client from Connect. ChatGPT can sign in with OAuth instead. Delete a key and it stops working at once.</p>
     </div>
     <div class="q">
       <h3>What does a webhook send?</h3>
@@ -63,7 +63,7 @@
     </div>
     <div class="q">
       <h3>When can I try it?</h3>
-      <p>Ghanti is live now. Sign up at <a href="https://ghanti.pi4labs.xyz/">ghanti.pi4labs.xyz</a>, verify your phone, and connect your agent.</p>
+      <p>Ghanti is not open to everyone yet. Join the waitlist above and we will email you when early access opens.</p>
     </div>
   </section>
 
@@ -113,6 +113,24 @@ function confetti() {
     if (++t < 110) requestAnimationFrame(frame); else c.remove();
   })();
 }
+document.getElementById('waitlist').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var note = document.getElementById('note');
+  var email = document.getElementById('email').value.trim();
+  note.textContent = 'Joining...';
+  fetch('/api/waitlist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email })
+  }).then(function (r) {
+    if (!r.ok) throw new Error('failed');
+    confetti();
+    note.innerHTML = 'You\'re on the list. <a class="x-link" href="https://x.com/tabishcodes" target="_blank" rel="noopener">Follow @tabishcodes on X</a> for updates. Invitation mails might land in Spam, please check there too.';
+    document.getElementById('email').value = '';
+  }).catch(function () {
+    note.textContent = 'Something went wrong. Please try again.';
+  });
+});
 </script>
 <script>
   window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
