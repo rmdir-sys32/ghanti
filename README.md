@@ -15,7 +15,7 @@ For example, a build finishes while you're away from your desk. Your agent calls
 
 **Phone ownership.** Check the number before requesting a code. Once verified, the number stays linked to its first account even if that account changes numbers.
 
-To try the conversation without dialing, use **Text test** on the same page. The sparkle button fills in three sample questions. Select **Run text test** to save a simulated conversation and inspect its trace. This is a temporary hackathon preview.
+To try the conversation without dialing, use **Text test** on the same page. The sparkle button fills in three sample questions. Select **Run text test** to save a simulated conversation and inspect its trace. This is a preview feature.
 
 ## Dashboard tips
 
@@ -227,4 +227,4 @@ foreach ($file in Get-ChildItem tests/test_*.py) {
 - [Waitlist](waitlist/) is the separate tryghanti.vercel.app landing site; it keeps the waitlist form while the main site stays live.
 - [Features](docs/features.md) tracks completed and planned work. [Progress](docs/progress.md) records changes in chronological order.
 
-Built for the Sarvam AI Year-End Hackathon with Sarvam Voice Agents, Bulbul, Saaras, and Sarvam's 1.05B conversation model.
+Built with Sarvam Voice Agents, Bulbul, Saaras, and Sarvam's 1.05B conversation model.

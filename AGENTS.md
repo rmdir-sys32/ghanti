@@ -12,7 +12,7 @@ Instructions from Alien/Tabish for every agent working in this repo. Follow stri
 - Ghanti: anything can ring you. Coding agent / webhook / embedded / fitness -> real phone call, spoken summary + question, voice reply back.
 - MCP `call_me` + webhook `POST {summary, question}`.
 - Sarvam Voice Agents + Bulbul + Saaras + the 1.05B conversation model. Prefer Sarvam tools where Sarvam provides them.
-- Sarvam hackathon, Open Initiative. Ends 30 Dec 2026 00:00 IST; 29 Dec is last full build day.
+- Ghanti is a product: a voice-calling layer for anything that needs a human.
 - Waitlist live: tryghanti.vercel.app. Backend: ghanti.pi4labs.xyz (VM may run old version).
 
 ## Strict rules
@@ -40,7 +40,7 @@ Instructions from Alien/Tabish for every agent working in this repo. Follow stri
 
 ## How to write code here
 - Keep it simple. Bare minimum that works is fine. Smallest working change; no over-engineering.
-- Backend is the important core. UI is a small demo/dashboard.
+- Backend is the important core. UI is a small dashboard.
 - The FastAPI backend uses Django-style feature folders and Neon Postgres only (SQLite dead, no fallback).
   - `ghanti-backend/app.py` — app wiring only.
   - `ghanti-backend/calls/` — call routes, logic, Sarvam, ask loop.
@@ -49,7 +49,7 @@ Instructions from Alien/Tabish for every agent working in this repo. Follow stri
   - `ghanti-backend/db.py` is Neon-only: `DATABASE_URL` is required or startup fails. One branch for now: local `GHANTI_ENV=dev` and VM `GHANTI_ENV=prod` both use the Neon production branch pooled `DATABASE_URL` (env is only a label, data shared).
   - Views = `ghanti-ui/` HTML.
 - Python MCP runs remotely at `/mcp` via `ghanti-backend/remote_mcp.py` or locally via `ghanti-backend/mcp/server.py`. Use `call_me`, then loop on `wait_for_result`. Answer live questions with `answer_question` and read the saved result with `get_call_result`.
-- Frontend: plain HTML/CSS/JS only for landing, login, dashboard. No Next.js, no React, no shadcn for the hackathon.
+- Frontend: plain HTML/CSS/JS only for landing, login, dashboard. No Next.js, no React, no shadcn for this product.
 - Use Oat components (oat.ink) where they fit. Apple-style design, light mode forced.
 - Follow the exact current UI design. Do not change the design unless Alien says so. Use the complete page properly; no ugly empty space.
 - Logo: Devanagari घ, red `#dd0426`. Keep logo + Ghanti name aligned as in current files.

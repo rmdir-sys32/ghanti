@@ -16,7 +16,7 @@ Hackmuse queries via Supabase REST API, no browser.
 - Service-role key server-only: Vercel env + backend .env. Never browser, never chat, never git.
 - Dashboard talks to FastAPI with JWT, never direct DB.
 - Waitlist dual-write Blob + Supabase first, verify, then Supabase source.
-- Backend stays SQLite during hackathon. Switch store layer after demo.
+- Backend stays SQLite for now. Switch store layer later.
 
 ## Setup
 1. Vercel -> ghanti -> Storage -> Create -> Supabase, connect project.

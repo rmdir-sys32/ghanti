@@ -73,3 +73,12 @@ def test_readme_matches_live_product():
     assert "Forgot password?" in readme
     assert "Traces are temporarily open to all accounts" in readme
     assert "one verification call attempt per day" not in readme
+
+
+def test_public_copy_has_no_hackathon_framing():
+    pages = MAIN_PAGES + [WAITLIST_PAGE, ROOT / "ghanti-ui" / "dashboard.html", ROOT / "README.md"]
+    for path in pages:
+        text = path.read_text(encoding="utf-8")
+        assert "Hackathon" not in text
+        assert "Year-End" not in text
+        assert "Powered by Sarvam Voice Agents" in text or path.name in ("dashboard.html", "README.md")
