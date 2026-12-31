@@ -78,6 +78,8 @@ const CSS = `
 [data-theme="ghanti-dark"]{color-scheme:dark;--color-base-100:#0a0a0a;--color-base-200:#171717;--color-base-300:#262626;--color-base-content:#fafafa;--color-primary:#ff3355;--color-primary-content:#ffffff;--color-secondary:#262626;--color-secondary-content:#fafafa;--color-accent:#f5c518;--color-accent-content:#1a1512;--color-neutral:#171717;--color-neutral-content:#fafafa;--color-info:#60a5fa;--color-info-content:#0a0a0a;--color-success:#4ade80;--color-success-content:#0a0a0a;--color-warning:#f5c518;--color-warning-content:#1a1512;--color-error:#ff3355;--color-error-content:#ffffff;--radius-selector:1rem;--radius-field:.5rem;--radius-box:.75rem;--size-selector:.25rem;--size-field:.25rem;--border:1px;--depth:0;--noise:0}
 [data-theme="ghanti"]{color-scheme:light;--color-base-100:#fffaf0;--color-base-200:#fdf3df;--color-base-300:#e8dcc0;--color-base-content:#1a1512;--color-primary:#dd0426;--color-primary-content:#ffffff;--color-secondary:#1a1512;--color-secondary-content:#fffaf0;--color-accent:#f5c518;--color-accent-content:#1a1512;--color-neutral:#1a1512;--color-neutral-content:#fffaf0;--color-info:#2563eb;--color-info-content:#ffffff;--color-success:#15803d;--color-success-content:#ffffff;--color-warning:#f5c518;--color-warning-content:#1a1512;--color-error:#dd0426;--color-error-content:#ffffff;--radius-selector:1rem;--radius-field:.5rem;--radius-box:.75rem;--size-selector:.25rem;--size-field:.25rem;--border:1px;--depth:0;--noise:0}
 html{scroll-behavior:smooth}
+body{font-family:"Geist Variable","Inter Variable",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-feature-settings:"cv11","ss01";letter-spacing:-.011em}
+code,pre,kbd,samp{font-family:"Geist Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .doc{line-height:1.8;font-size:.975rem;overflow-wrap:break-word;color:color-mix(in srgb,var(--color-base-content) 88%,transparent)}
 .doc h1{font-size:2.1rem;font-weight:800;line-height:1.15;margin:.1em 0 .55em;color:var(--color-base-content);letter-spacing:-.02em}
 .doc h2{font-size:1.4rem;font-weight:750;margin:1.9em 0 .55em;color:var(--color-base-content);letter-spacing:-.01em;scroll-margin-top:5.5rem}
@@ -174,6 +176,10 @@ function page({ title, slug, body, nav, toc, prev, next }) {
 <title>${esc(title)} · Ghanti Docs</title>
 <meta name="description" content="Ghanti engineering docs: ${esc(title)}">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23dd0426'/><text x='50' y='72' font-size='62' text-anchor='middle' fill='white' font-weight='bold'>घ</text></svg>">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5.2.8/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5.2.8/index.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono@5.2.8/index.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <style>${CSS}</style>
@@ -225,7 +231,7 @@ function page({ title, slug, body, nav, toc, prev, next }) {
 </div>
 <script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-mermaid.initialize({ startOnLoad: true, theme: document.documentElement.dataset.theme === "ghanti" ? "neutral" : "dark" });
+mermaid.initialize({ startOnLoad: true, theme: document.documentElement.dataset.theme === "ghanti" ? "neutral" : "dark", fontFamily: "'Geist Variable', Inter, system-ui, sans-serif" });
 </script>
 <script>${JS}</script>
 </body>
