@@ -165,6 +165,8 @@ Read bottom for pending. Only Completed / Progress.
 
 - Dashboard UI text encoding clean: Back to calls arrow and punctuation use escapes, no mojibake in ghanti-ui (local, not pushed)
 
+- Engineering docs for interns/new joiners in docs/engineering/ (onboarding, HLD/LLD, call flow, data model, security, API/MCP, ADRs, performance, testing, ops, contributing, glossary) with README link
+
 ## Progress (pending, in order)
 - Verify per-user call-log isolation on live with two accounts before public onboarding. Voice OTP already verified on stranger handset 2026-12-27.
 - Check the saved transcript, user_response and trace for the verified call.
