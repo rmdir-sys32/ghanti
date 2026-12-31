@@ -2,6 +2,8 @@
 
 Ghanti lets a coding agent or webhook call your verified phone, ask a question, and retrieve your spoken reply.
 
+**Documentation: [ghanti-docs.pi4labs.xyz](https://ghanti-docs.pi4labs.xyz)** — onboarding, HLD/LLD, call flow, data model, security, testing, deployment, and contributing.
+
 For example, a build finishes while you're away from your desk. Your agent calls to ask whether it should deploy. You can ask what changed, hear the agent's answer, and give your decision. Your agent decides how to act on the reply.
 
 [Open Ghanti](https://ghanti.pi4labs.xyz/ui/login.html) · [Connect an agent](#connect-an-agent) · [Use a webhook](#use-a-webhook) · [Run locally](#run-locally) · [Run tests](#run-tests)

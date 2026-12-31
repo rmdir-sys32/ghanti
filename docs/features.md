@@ -3,6 +3,8 @@ Read bottom for pending. Only Completed / Progress.
 
 ## Completed
 
+- README links Documentation (ghanti-docs.pi4labs.xyz) prominently at the top, below the intro.
+
 - Public copy reads as a product: landing, waitlist, dashboard preview and README name Sarvam products without hackathon-origin framing. Text only, no code or logic change.
 
 - Forgot password: login link, generic no-enumeration response, hashed one-use expiring reset token, reset page, old JWT/OAuth sessions revoked, API keys kept. Reset emails send only when SMTP_* is set in .env.
