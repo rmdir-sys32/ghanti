@@ -1,0 +1,1 @@
+{"dependencies":{"marked":"^15.0.0"},"name":"ghanti-docs-site","private":true,"scripts":{"build":"node build.mjs"},"type":"module"}

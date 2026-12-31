@@ -226,6 +226,6 @@ foreach ($file in Get-ChildItem tests/test_*.py) {
 - [Ghanti plugin](ghanti-plugin/) contains the ChatGPT plugin manifest and icons. The [standalone MCP configuration](ghanti-standalone-mcp.json) points to the hosted server.
 - [Waitlist](waitlist/) is the separate tryghanti.vercel.app landing site; it keeps the waitlist form while the main site stays live.
 - [Features](docs/features.md) tracks completed and planned work. [Progress](docs/progress.md) records changes in chronological order.
-- [Engineering docs](docs/engineering/README.md) explain the codebase for new joiners: onboarding, HLD/LLD, call flow, data model, security, testing, deployment, and contributing.
+- [Engineering docs](https://ghanti-docs.pi4labs.xyz) ([source](docs/engineering/README.md)) explain the codebase for new joiners: onboarding, HLD/LLD, call flow, data model, security, testing, deployment, and contributing.
 
 Built with Sarvam Voice Agents, Bulbul, Saaras, and Sarvam's 1.05B conversation model.
