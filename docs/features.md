@@ -7,7 +7,7 @@ Read bottom for pending. Only Completed / Progress.
 
 - Public copy reads as a product: landing, waitlist, dashboard preview and README name Sarvam products without hackathon-origin framing. Text only, no code or logic change.
 
-- Forgot password: login link, generic no-enumeration response, hashed one-use expiring reset token, reset page, old JWT/OAuth sessions revoked, API keys kept. Reset emails send only when SMTP_* is set in .env.
+- Forgot password: login link, generic no-enumeration response, hashed one-use expiring reset token, reset page, old JWT/OAuth sessions revoked, API keys kept. Reset emails send only when SMTP_* is set in .env. Reset page confirm field fixed (confirmPassword, no window.confirm collision).
 - Login validates empty/invalid name, email and password in the browser with plain messages; stale errors clear on mode switch.
 - Hero and signup say calls support verified Indian (+91) mobile numbers only. Main and demo heroes are live Sign up/Sign in; tryghanti.vercel.app keeps the waitlist form and early-access copy for now.
 - Traces temporarily open to all signed-in accounts, own calls only, with a warning that they will be removed afterwards. Agent API keys do not get traces.

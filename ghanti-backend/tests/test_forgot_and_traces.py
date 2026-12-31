@@ -100,6 +100,12 @@ def test_login_forgot_validation_and_trace_warning_pages():
     reset_page = client.get("/ui/reset-password.html")
     assert reset_page.status_code == 200
     assert "/api/reset-password" in reset_page.text
+    # Regression: id="confirm" collides with window.confirm, so bare
+    # confirm.value is undefined and matching passwords never match.
+    assert 'id="confirm"' not in reset_page.text
+    assert 'id="confirmPassword"' in reset_page.text
+    assert "getElementById('confirmPassword')" in reset_page.text
+    assert "confirm.value" not in reset_page.text
     dashboard = client.get("/ui/dashboard.html").text
     assert "Temporary: Traces are open to all accounts for now" in dashboard
     assert "will be removed afterwards" in dashboard
